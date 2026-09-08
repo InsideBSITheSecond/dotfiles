@@ -20,3 +20,5 @@ require("~/.config/hypr/input.lua")
 require("~/.config/hypr/plugins.lua")
 
 require("~/.config/hypr/variables/graphics/default-graphics.lua")
+
+require("~/.config/hypr/windows/default.lua")

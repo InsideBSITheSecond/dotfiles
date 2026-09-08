@@ -15,4 +15,6 @@ for i = 1, smw.get_amount_of_workspaces() do
     hl.bind(MainMod .. " +" .. Keys[i], smw.workspace(n))
     -- Move the active window to the Nth workspace on the currently focused monitor silently (no focus change).
     hl.bind(MainMod .. " + SHIFT +" .. Keys[i], smw.move_to_workspace_silent(n))
+
+    --hl.notification.create({ text = "Binding " ..Keys[i].. " to " .. n , timeout = 15000, icon = "info", font_size = 20 })
 end

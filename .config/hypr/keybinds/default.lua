@@ -12,9 +12,11 @@ hl.bind(MainMod.."SHIFT + D", hl.dsp.exec_cmd("discord"))
 hl.bind(MainMod.."SHIFT + P", hl.dsp.exec_cmd("hyprpicker"))
 
 hl.bind(MainMod.."CTRL + RETURN", hl.dsp.exec_cmd("rofi -show drun")) --this should be CTRL_L
-hl.bind(MainMod.."ALT_L + RETURN", hl.dsp.exec_cmd("rofi -terminal kitty -show ssh"))
-hl.bind(MainMod.."SHIFT_L + RETURN", hl.dsp.exec_cmd("rofi -show window"))
-hl.bind(MainMod.."SHIFT_L + E", hl.dsp.exec_cmd("rofi -modi emoji -show emoji"))
+hl.bind(MainMod.."ALT + RETURN", hl.dsp.exec_cmd("rofi -terminal kitty -show ssh"))
+hl.bind(MainMod.."SHIFT + RETURN", hl.dsp.exec_cmd("rofi -show window"))
+hl.bind(MainMod.."SHIFT + SEMICOLON", hl.dsp.exec_cmd("rofi -modi emoji -show emoji"))
+
+hl.bind(MainMod.." + CTRL + M", hl.dsp.exec_cmd("hyprshot -m region -z -o ~/Pictures/Screenshots"))
 
 hl.bind(MainMod.."Q", hl.dsp.window.close())
 hl.bind(MainMod.."K", hl.dsp.window.kill())
