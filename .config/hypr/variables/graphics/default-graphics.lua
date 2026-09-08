@@ -1,0 +1,6 @@
+require("~/.config/hypr/variables/graphics/default-graphics/animations.lua")
+require("~/.config/hypr/variables/graphics/default-graphics/decoration.lua")
+--require("~/.config/hypr/variables/graphics/default-graphics/dwindle.lua")
+require("~/.config/hypr/variables/graphics/default-graphics/general.lua")
+--require("~/.config/hypr/variables/graphics/default-graphics/master.lua")
+--require("~/.config/hypr/variables/graphics/default-graphics/misc.lua")

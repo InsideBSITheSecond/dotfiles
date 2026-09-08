@@ -18,3 +18,5 @@ require("~/.config/hypr/keybinds/default.lua")
 require("~/.config/hypr/input.lua")
 
 require("~/.config/hypr/plugins.lua")
+
+require("~/.config/hypr/variables/graphics/default-graphics.lua")
