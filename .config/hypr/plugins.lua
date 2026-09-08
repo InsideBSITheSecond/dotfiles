@@ -1,0 +1,1 @@
+require("~/.config/hypr/plugins/smw.lua")

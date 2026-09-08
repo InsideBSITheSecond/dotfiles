@@ -38,8 +38,6 @@ source = ~/.config/hypr/debug.conf
 
 source = ~/.config/hypr/env/default.conf
 
-source = ~/.config/hypr/plugins/default.conf
-
 ################
 ### MONITORS ###
 ################
@@ -95,3 +93,9 @@ source = ~/.config/hypr/keybinds/default.conf
 
 source =~/.config/hypr/windows/default.conf
 source =~/.config/hypr/workspaces/default.conf
+
+###############
+### PLUGINS ###
+###############
+
+source =~/.config/hypr/plugins.conf
