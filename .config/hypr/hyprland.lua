@@ -9,8 +9,6 @@ end
 
 require("~/.config/hypr/autostart/default.lua")
 
-require("~/.config/hypr/debug.lua")
-
 require("~/.config/hypr/env/default.lua")
 
 require("~/.config/hypr/monitors/default.lua")
