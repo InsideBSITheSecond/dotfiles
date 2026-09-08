@@ -2,3 +2,4 @@
 .logs
 
 .config/eww
+.config/nvim/lazy-lock.json
