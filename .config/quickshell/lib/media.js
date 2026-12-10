@@ -1,26 +1,6 @@
 .pragma library
 
-// Pure helpers for MediaWidget. Players are anything with `dbusName` and
-// `isPlaying`, so these run against plain objects in tests.
-
-// The player the widget shows: the focused one while it exists, otherwise
-// whatever is playing, otherwise the first one. null when there are none.
-function pickPlayer(players, focusId) {
-    const list = players || []
-    return list.find(p => p.dbusName === focusId)
-        || list.find(p => p.isPlaying)
-        || list[0]
-        || null
-}
-
-// The player after `current` in the list, wrapping; for cycling by hand.
-function nextPlayer(players, current, step) {
-    const list = players || []
-    if (list.length === 0) return null
-    const i = list.indexOf(current)
-    const n = list.length
-    return list[((i < 0 ? 0 : i + step) % n + n) % n]
-}
+// Pure helpers for MediaPlayer: formatting and progress maths.
 
 // Seconds → "m:ss", or "h:mm:ss" from an hour up.
 function formatTime(seconds) {
