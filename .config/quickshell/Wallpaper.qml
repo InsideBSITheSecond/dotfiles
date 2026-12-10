@@ -24,9 +24,9 @@ import "lib/wallpaper.js" as Wall
 //                             | online SOURCE QUERY | save
 // Keys: SUPER+W opens the picker, SUPER+SHIFT+W picks at random.
 //
-// Online: Tab in the picker cycles Local → wallhaven → Konachan → Bing daily
-// → Picsum (all SFW, no keys; `/` searches where the source can). `f`
-// toggles keeping only images of the focused screen's shape. A pick is
+// Online: Tab in the picker cycles Local → wallhaven → Konachan (SFW, no
+// keys; `/` searches). `f` toggles keeping only images of the focused
+// screen's shape; ↑ opens a large preview with tags and details. A pick is
 // downloaded to `cacheDir` only; it joins the folders only when saved (`s`,
 // or `ipc call … save`). Downloads and transition prep show a progress bar.
 //
@@ -78,10 +78,18 @@ Scope {
     property var stash: ({})           // per source: { query, found, page, hasMore }
     readonly property var entries: online
         ? found.filter(i => !fitScreen || Wall.fitsRatio(i, screenRatio))
-               .map(i => ({ path: Wall.cachePath(cacheDir, i), thumb: i.thumb, name: i.file,
-                            detail: i.detail, url: i.url }))
-        : paths.map(p => ({ path: p, thumb: "file://" + p, name: p.slice(p.lastIndexOf("/") + 1),
-                            detail: "", url: "" }))
+               .map(i => ({ id: i.id, path: Wall.cachePath(cacheDir, i), thumb: i.thumb, name: i.file,
+                            detail: i.detail, url: i.url, preview: i.preview, meta: i.meta,
+                            source: sourceInfo.name }))
+        : paths.map(p => ({ id: p, path: p, thumb: "file://" + p, name: p.slice(p.lastIndexOf("/") + 1),
+                            detail: "", url: "", preview: "file://" + p, meta: null, source: "Local" }))
+    // wallhaven tags by item id, fetched when an image is previewed.
+    property var tagCache: ({})
+    function wantDetails(entry) {
+        if (!entry || root.tagCache[entry.id] !== undefined) return
+        const u = Wall.detailsUrl(entry)
+        if (u) details.fetch(entry.id, u)
+    }
 
     // What is in progress, for the bars: { label, value } (value < 0: unknown).
     readonly property var task: downloader.running && downloader.job
@@ -177,8 +185,8 @@ Scope {
         function set(path: string): void { root.set(path) }
         function random(): void { root.random() }
         function current(): string { return root.current }
-        // Open the picker on a source's results: wallhaven | konachan | bing
-        // | picsum; an empty query gives the source's top or latest images.
+        // Open the picker on a source's results: wallhaven | konachan; an
+        // empty query gives the source's top or latest images.
         function online(source: string, query: string): void {
             root.setSource(source || "wallhaven")
             if (root.online) root.search(query)
@@ -222,6 +230,28 @@ Scope {
                 root.status = code === 22 ? root.sourceInfo.name + " refused (rate limited?)"
                                           : "Can't reach " + root.sourceInfo.name
         }
+    }
+
+    // One wallhaven image's tags; a request made meanwhile waits (latest only).
+    Process {
+        id: details
+        property string wid: ""
+        property var next: null
+        function fetch(id, url) {
+            if (running) { next = { id: id, url: url }; return }
+            wid = id
+            command = ["curl", "-sfL", "-A", "quickshell-wallpaper", "--max-time", "15", url]
+            running = true
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!text) return
+                const c = Object.assign({}, root.tagCache)
+                c[details.wid] = Wall.parseDetails(text)
+                root.tagCache = c
+            }
+        }
+        onExited: if (next) { const n = next; next = null; Qt.callLater(() => details.fetch(n.id, n.url)) }
     }
 
     // Downloads one image into the cache (skipped if it is already there),
@@ -316,6 +346,8 @@ Scope {
             query: root.query
             status: root.status
             task: root.task ?? root.warming
+            tagCache: root.tagCache
+            onDetailsWanted: entry => root.wantDetails(entry)
             screen: root.focusedScreen
             onChosen: entry => root.pick(entry)
             onSaveWanted: entry => root.save(entry)

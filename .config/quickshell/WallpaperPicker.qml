@@ -1,11 +1,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import "lib/wallpaper.js" as Wall
 
 // A strip of slanted cards along the bottom of one screen; the selected one
 // opens out wide. Sources: the local folders, and a few wallpaper sites.
 //   ←/→ (h/l) move   Enter applies   r random   Esc closes
-//   Tab / Shift+Tab next / previous source
+//   Tab / Shift+Tab next / previous source   ↑ big preview with tags, ↓ back
 //   mouse: click a card to open it, click the open card to apply
 //   online only:  / search   s save to the wallpaper folder   f screen-shape filter
 // Online picks are only downloaded to a cache; `s` is what keeps one.
@@ -26,6 +27,13 @@ PanelWindow {
     property string query: ""
     property string status: ""
     property var task: null           // { label, value } while something runs
+    property var tagCache: ({})       // wallhaven tags by entry id
+    property bool previewing: false   // ↑: the big preview above the strip
+    readonly property var selected: list.currentIndex >= 0 ? root.entries[list.currentIndex] ?? null : null
+    readonly property var selectedTags: !selected ? []
+        : selected.meta && selected.meta.tags && selected.meta.tags.length ? selected.meta.tags
+        : tagCache[selected.id] ?? []
+    signal detailsWanted(var entry)
     signal chosen(var entry)
     signal saveWanted(var entry)
     signal sourceWanted(string id)
@@ -53,8 +61,12 @@ PanelWindow {
     Rectangle {
         id: panel
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(parent.width - 48, 1400)
-        height: header.height + root.cardH + 3 * 14
+        width: Math.min(parent.width - 48, root.previewing ? 2400 : 1400)
+        readonly property int stripH: header.height + root.cardH + 3 * 14
+        readonly property int screenH: root.screen ? root.screen.height : 1080
+        height: root.previewing ? Math.max(stripH, screenH - 48 - 24) : stripH
+        Behavior on height { NumberAnimation { duration: Theme.animMs * 1.5; easing.type: Easing.OutCubic } }
+        Behavior on width { NumberAnimation { duration: Theme.animMs * 1.5; easing.type: Easing.OutCubic } }
         radius: Theme.islandRadius
         color: Theme.transparentize(Theme.panel, 0.08)
         border.color: Theme.transparentize(Theme.text, 0.85)
@@ -170,16 +182,174 @@ PanelWindow {
             value: root.task ? root.task.value : -1
         }
 
+        // ── The preview (↑ opens, ↓ closes) ───────────────────
+        Timer {
+            id: detailsDelay
+            interval: 350
+            onTriggered: if (root.previewing && root.selected) root.detailsWanted(root.selected)
+        }
+        Item {
+            id: preview
+            anchors { top: header.bottom; bottom: list.top; left: parent.left; right: parent.right
+                      margins: 14 }
+            visible: opacity > 0
+            opacity: root.previewing && height > 120 ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.animMs } }
+            clip: true
+
+            Rectangle {
+                id: frame
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: info.left; rightMargin: 14 }
+                radius: Theme.islandRadius
+                color: Qt.rgba(0, 0, 0, 0.35)
+                clip: true
+                // The card's thumbnail first, the large image over it once loaded.
+                Image {
+                    anchors.fill: parent
+                    source: root.previewing && root.selected ? root.selected.thumb : ""
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    visible: big.status !== Image.Ready
+                }
+                Image {
+                    id: big
+                    anchors.fill: parent
+                    source: root.previewing && root.selected ? root.selected.preview : ""
+                    sourceSize: Qt.size(width * 1.5, height * 1.5)
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    opacity: status === Image.Ready ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animMs } }
+                }
+                ProgressLine {
+                    visible: big.status === Image.Loading
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 10 }
+                    height: 3
+                    value: big.progress > 0 ? big.progress : -1
+                }
+            }
+
+            // Details and tags.
+            Flickable {
+                id: info
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                width: Math.min(380, parent.width * 0.3)
+                contentHeight: infoCol.height
+                clip: true
+                Column {
+                    id: infoCol
+                    width: info.width
+                    spacing: 10
+                    readonly property var e: root.selected
+                    readonly property var m: e && e.meta ? e.meta : ({})
+                    Text {
+                        width: parent.width
+                        text: infoCol.e ? infoCol.e.name : ""
+                        color: Theme.text
+                        wrapMode: Text.WrapAnywhere
+                        font.family: Theme.font; font.pixelSize: Theme.fontSize; font.bold: true
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        color: Theme.subtext
+                        font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
+                        lineHeight: 1.3
+                        text: {
+                            const e = infoCol.e, m = infoCol.m
+                            if (!e) return ""
+                            return [
+                                e.source,
+                                e.detail,
+                                Wall.humanSize(m.size),
+                                m.category ? "category: " + m.category : "",
+                                m.author ? "by " + m.author : "",
+                                m.score ? "score " + m.score : "",
+                                m.views ? m.views + " views · " + (m.favorites | 0) + " favourites" : "",
+                                !e.url ? e.path : "",
+                            ].filter(Boolean).join("\n")
+                        }
+                    }
+                    Text {
+                        visible: !!infoCol.m.source
+                        width: parent.width
+                        text: "source: " + (infoCol.m.source || "")
+                        color: Theme.subtext
+                        elide: Text.ElideMiddle
+                        font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
+                    }
+                    Text {
+                        visible: root.online
+                        text: root.selectedTags.length ? "Tags" + (root.searchable ? " · click to search" : "")
+                              : root.sourceId === "wallhaven" ? "Tags · loading…" : "No tags"
+                        color: Theme.subtext
+                        font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: 5
+                        Repeater {
+                            model: root.selectedTags
+                            Rectangle {
+                                required property string modelData
+                                width: Math.min(tagText.implicitWidth + 16, info.width); height: 20
+                                radius: height / 2
+                                color: tagMouse.containsMouse ? Theme.accent : Theme.transparentize(Theme.surface, 0.3)
+                                Text {
+                                    id: tagText
+                                    anchors.centerIn: parent
+                                    width: Math.min(implicitWidth, info.width - 16)
+                                    elide: Text.ElideRight
+                                    text: parent.modelData.replace(/_/g, " ")
+                                    color: tagMouse.containsMouse ? Theme.onAccent : Theme.text
+                                    font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
+                                }
+                                MouseArea {
+                                    id: tagMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: root.searchable
+                                    onClicked: { list.placed = false; root.searched(parent.modelData); list.forceActiveFocus() }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        topPadding: 6
+                        wrapMode: Text.WordWrap
+                        text: "↓ close · ←/→ browse · Enter apply" + (root.online ? " · s save" : "")
+                        color: Theme.subtext
+                        font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
+                    }
+                }
+            }
+        }
+
         // ── The cards ─────────────────────────────────────────
         ListView {
             id: list
-            anchors { top: header.bottom; topMargin: 14; left: parent.left; right: parent.right
+            anchors { bottom: parent.bottom; bottomMargin: 14; left: parent.left; right: parent.right
                       leftMargin: 14 + root.lean / 2; rightMargin: 14 + root.lean / 2 }
             height: root.cardH
             orientation: ListView.Horizontal
             spacing: 10
             focus: true
-            model: root.entries
+            // One row per entry; the card reads root.entries[index]. A new page
+            // only appends rows, so the view stays where it is (a plain array
+            // model would rebuild and jump back to the start).
+            model: ListModel { id: rows }
+            property var ids: []
+            function sync() {
+                const e = root.entries
+                const old = ids
+                const extends_ = old.length > 0 && e.length >= old.length
+                                 && e[0].id === old[0] && e[old.length - 1].id === old[old.length - 1]
+                if (!extends_) rows.clear()
+                for (let i = rows.count; i < e.length; i++) rows.append({})
+                ids = e.map(x => x.id)
+            }
+            Connections { target: root; function onEntriesChanged() { list.sync() } }
             highlightMoveDuration: Theme.animMs * 2
             preferredHighlightBegin: width / 2 - root.openW / 2
             preferredHighlightEnd: width / 2 + root.openW / 2
@@ -191,13 +361,18 @@ PanelWindow {
                 const i = root.entries.findIndex(e => e.path === root.current)
                 if (i >= 0) { currentIndex = i; positionViewAtIndex(i, ListView.Center); placed = true }
             }
-            Component.onCompleted: showCurrent()
+            Component.onCompleted: { sync(); showCurrent() }
             onCountChanged: { if (count === 0) placed = false; showCurrent() }
             // Fetch the next page before the end comes into view.
-            onCurrentIndexChanged: if (root.online && count > 0 && currentIndex >= count - 6) root.moreWanted()
+            onCurrentIndexChanged: {
+                if (root.online && count > 0 && currentIndex >= count - 6) root.moreWanted()
+                if (root.previewing) detailsDelay.restart()
+            }
 
             Keys.onPressed: e => {
-                if (e.key === Qt.Key_Escape) root.dismissed()
+                if (e.key === Qt.Key_Up && count > 0) { root.previewing = true; detailsDelay.restart() }
+                else if ((e.key === Qt.Key_Down || e.key === Qt.Key_Escape) && root.previewing) root.previewing = false
+                else if (e.key === Qt.Key_Escape) root.dismissed()
                 else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) apply(currentIndex)
                 else if (e.key === Qt.Key_L) incrementCurrentIndex()
                 else if (e.key === Qt.Key_H) decrementCurrentIndex()
@@ -215,7 +390,7 @@ PanelWindow {
             delegate: Item {
                 id: cell
                 required property int index
-                required property var modelData
+                readonly property var modelData: root.entries[index] ?? ({ thumb: "", name: "", detail: "", path: "" })
                 readonly property bool selected: ListView.isCurrentItem
                 width: selected ? root.openW : root.cardW
                 height: root.cardH

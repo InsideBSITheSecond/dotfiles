@@ -60,10 +60,18 @@ TestCase {
                 "https://wallhaven.cc/api/v1/search?categories=111&purity=100&sorting=relevance&page=3&q=dark%20forest")
         compare(Wall.sourceUrl("konachan", "sky  clouds", 2),
                 "https://konachan.net/post.json?limit=24&page=2&tags=sky%20clouds%20rating%3As")
-        verify(Wall.sourceUrl("bing", "", 2).endsWith("idx=7"))
-        compare(Wall.sourceUrl("picsum", "", 4), "https://picsum.photos/v2/list?limit=24&page=4")
         compare(Wall.sourceUrl("nope", "", 1), "")
-        verify(Wall.source("konachan").search); verify(!Wall.source("bing").search)
+        verify(Wall.source("konachan").search)
+        compare(Wall.sources().map(s => s.id), ["wallhaven", "konachan"])
+    }
+
+    function test_details() {
+        compare(Wall.detailsUrl({ id: "wallhaven-9oe8yd" }), "https://wallhaven.cc/api/v1/w/9oe8yd")
+        compare(Wall.detailsUrl({ id: "konachan-7" }), "")
+        compare(Wall.parseDetails(JSON.stringify({ data: { tags: [{ name: "night" }, { name: "stars" }] } })),
+                ["night", "stars"])
+        compare(Wall.parseDetails("nope"), [])
+        compare(Wall.humanSize(2814332), "2.7 MB"); compare(Wall.humanSize(500), "1 KB"); compare(Wall.humanSize(0), "")
     }
 
     function test_parse_wallhaven() {
@@ -78,19 +86,16 @@ TestCase {
         compare(Wall.parsePage("wallhaven", "<html>rate limited</html>", 1).items, [])
     }
 
-    function test_parse_konachan_bing_picsum() {
+    function test_parse_konachan() {
         const k = Wall.parsePage("konachan", JSON.stringify([
-            { id: 7, rating: "s", width: 3840, height: 2160, jpeg_url: "https://k/jpeg/x.jpg", sample_url: "https://k/s.jpg" },
+            { id: 7, rating: "s", width: 3840, height: 2160, jpeg_url: "https://k/jpeg/x.jpg", sample_url: "https://k/s.jpg",
+              tags: "clouds landscape  sky", author: "someone", score: 12, file_size: 900, jpeg_file_size: 400 },
             { id: 8, rating: "q", jpeg_url: "https://k/jpeg/y.jpg" }]), 1)
         compare(k.items.length, 1); compare(k.items[0].file, "konachan-7.jpg"); verify(!k.more)
-        const b = Wall.parsePage("bing", JSON.stringify({ images: [
-            { urlbase: "/th?id=OHR.CheshireDeer_ROW9157355390", title: "Deer" }] }), 1)
-        compare(b.items[0].url, "https://www.bing.com/th?id=OHR.CheshireDeer_ROW9157355390_UHD.jpg")
-        compare(b.items[0].file, "bing-CheshireDeer.jpg"); verify(b.more)
-        verify(!Wall.parsePage("bing", JSON.stringify({ images: [{ urlbase: "/x" }] }), 2).more)
-        const p = Wall.parsePage("picsum", JSON.stringify([
-            { id: "10", author: "Paul", width: 2500, height: 1667, download_url: "https://picsum.photos/id/10/2500/1667" }]), 1)
-        compare(p.items[0].file, "picsum-10.jpg"); compare(p.items[0].detail, "Paul · 2500x1667")
+        compare(k.items[0].preview, "https://k/s.jpg")
+        compare(k.items[0].meta.tags, ["clouds", "landscape", "sky"])
+        compare(k.items[0].meta.size, 400)
+        compare(k.items[0].meta.page, "https://konachan.net/post/show/7")
     }
 
     function test_ratio() {

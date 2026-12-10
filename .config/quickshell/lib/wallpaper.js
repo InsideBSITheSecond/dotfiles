@@ -61,8 +61,6 @@ function pickOther(paths, current, rand) {
 const SOURCES = [
     { id: "wallhaven", name: "wallhaven", search: true },
     { id: "konachan", name: "Konachan", search: true },
-    { id: "bing", name: "Bing daily", search: false },
-    { id: "picsum", name: "Picsum", search: false },
 ]
 const PER_PAGE = 24
 
@@ -94,11 +92,21 @@ function sourceUrl(id, query, page, opts) {
         return "https://konachan.net/post.json?limit=" + PER_PAGE + "&page=" + p
                + "&tags=" + encodeURIComponent(tags)
     }
-    if (id === "bing")    // 16 days at most: idx 0..7, n <= 8
-        return "https://www.bing.com/HPImageArchive.aspx?format=js&n=8&idx=" + (p === 1 ? 0 : 7)
-    if (id === "picsum")
-        return "https://picsum.photos/v2/list?limit=" + PER_PAGE + "&page=" + p
     return ""
+}
+
+// The URL of one wallhaven image's details (its search results carry no tags).
+function detailsUrl(item) {
+    const m = String(item && item.id).match(/^wallhaven-(.+)$/)
+    return m ? "https://wallhaven.cc/api/v1/w/" + m[1] : ""
+}
+
+// A wallhaven details response → its tag names ([] if unreadable).
+function parseDetails(text) {
+    try {
+        const d = JSON.parse(String(text)).data
+        return (d.tags || []).map(t => t.name).filter(Boolean)
+    } catch (e) { return [] }
 }
 
 // A response → { items, more }: `more` says whether a next page may exist.
@@ -115,6 +123,10 @@ function parsePage(id, text, page) {
             width: w.dimension_x | 0, height: w.dimension_y | 0,
             detail: w.resolution || res(w.dimension_x, w.dimension_y),
             file: w.path.slice(w.path.lastIndexOf("/") + 1),
+            preview: w.path,
+            meta: { page: w.url || "", source: w.source || "", size: w.file_size | 0,
+                    views: w.views | 0, favorites: w.favorites | 0, category: w.category || "",
+                    tags: [] },   // fetched separately: detailsUrl
         }))
         const last = (r && r.meta && r.meta.last_page) | 0
         return { items: items, more: (page | 0) < last }
@@ -127,35 +139,14 @@ function parsePage(id, text, page) {
                 id: "konachan-" + k.id, url: url, thumb: k.sample_url || k.preview_url,
                 width: k.width | 0, height: k.height | 0, detail: res(k.width, k.height),
                 file: "konachan-" + k.id + "." + ext(url),
+                preview: k.sample_url || url,
+                meta: { page: "https://konachan.net/post/show/" + k.id, source: k.source || "",
+                        size: (k.jpeg_url ? k.jpeg_file_size || k.file_size : k.file_size) | 0,
+                        author: k.author || "", score: k.score | 0,
+                        tags: String(k.tags || "").split(/\s+/).filter(Boolean) },
             }
         })
         return { items: items, more: posts.length >= PER_PAGE }
-    }
-    if (id === "bing") {
-        const items = ((r && r.images) || []).filter(b => b && b.urlbase).map(b => {
-            const m = String(b.urlbase).match(/OHR\.([A-Za-z0-9]+)/)
-            const name = m ? m[1] : String(b.startdate || b.hsh || "image")
-            return {
-                id: "bing-" + name, url: "https://www.bing.com" + b.urlbase + "_UHD.jpg",
-                thumb: "https://www.bing.com" + b.urlbase + "_1920x1080.jpg",
-                // `title` is often just "Info"; the caption is in `copyright`.
-                width: 3840, height: 2160,
-                detail: String(b.copyright || b.title || "").replace(/\s*\(©[^)]*\)\s*$/, ""),
-                file: "bing-" + name + ".jpg",
-            }
-        })
-        return { items: items, more: (page | 0) < 2 && items.length > 0 }
-    }
-    if (id === "picsum") {
-        const list = Array.isArray(r) ? r : []
-        const items = list.filter(p => p && p.id !== undefined && p.download_url).map(p => ({
-            id: "picsum-" + p.id, url: p.download_url,
-            thumb: "https://picsum.photos/id/" + p.id + "/640/360",
-            width: p.width | 0, height: p.height | 0,
-            detail: (p.author ? p.author + " · " : "") + res(p.width, p.height),
-            file: "picsum-" + p.id + ".jpg",
-        }))
-        return { items: items, more: list.length >= PER_PAGE }
     }
     return { items: [], more: false }
 }
@@ -186,6 +177,14 @@ function ratioLabel(w, h) {
 function fitsRatio(item, ratio, tolerance) {
     if (!ratio || !(item.width > 0 && item.height > 0)) return true
     return Math.abs(item.width / item.height - ratio) / ratio <= (tolerance || 0.04)
+}
+
+// 2814332 → "2.7 MB".
+function humanSize(bytes) {
+    const b = bytes | 0
+    if (b <= 0) return ""
+    if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + " KB"
+    return (b / 1024 / 1024).toFixed(1) + " MB"
 }
 
 // Where a downloaded item is kept.
