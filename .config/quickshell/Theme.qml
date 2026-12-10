@@ -16,6 +16,9 @@ Singleton {
     readonly property color panel: pal.midlight      // bar background
     readonly property color surface: pal.window      // bar sections
     readonly property color accent: pal.highlight
+    readonly property color onAccent: pal.highlightedText
+    // The palette has no error role; a fixed red reads on light and dark.
+    readonly property color urgent: "#e5534b"
     // Tooltips invert the surface (SystemPalette has no tooltip roles).
     readonly property color tooltip: pal.windowText
     readonly property color onTooltip: pal.window
@@ -23,11 +26,13 @@ Singleton {
     // ── Type ───────────────────────────────────────────────────
     // A Nerd Font, because the bar's icons are Nerd Font glyphs.
     readonly property string font: "JetBrainsMono Nerd Font"
-    readonly property int fontSize: 15
-    readonly property int fontSizeSmall: 12
+    readonly property int fontSize: 13
+    readonly property int fontSizeSmall: 11
 
     // ── Shape & motion ─────────────────────────────────────────
     readonly property int rounding: 3
+    readonly property int islandRadius: 8
+    readonly property int islandHeight: 26
     readonly property int animMs: 200
     readonly property list<real> animCurve: [0.34, 0.80, 0.34, 1.00, 1, 1]
 

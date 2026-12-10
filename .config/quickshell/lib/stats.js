@@ -66,9 +66,20 @@ function uptimeSeconds(text) {
     return isNaN(s) ? null : s
 }
 
+// Coarse, minute-resolution uptime: "12m", "4h 09m", "2d 3h".
 function formatUptime(seconds) {
-    const pad = n => String(Math.floor(n)).padStart(2, "0")
-    return `${pad(seconds / 3600)}:${pad((seconds % 3600) / 60)}:${pad(seconds % 60)}`
+    const m = Math.floor(seconds / 60) % 60
+    const h = Math.floor(seconds / 3600) % 24
+    const d = Math.floor(seconds / 86400)
+    if (d > 0) return `${d}d ${h}h`
+    if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`
+    return `${m}m`
+}
+
+// Padded on the right to a fixed width, so the value stays next to its
+// label and its neighbours don't shift as it changes (monospace font).
+function padded(text, width) {
+    return String(text).padEnd(width, " ")
 }
 
 function formatRate(bps) {

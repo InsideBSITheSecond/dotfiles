@@ -16,7 +16,7 @@ Item {
         columns: root.vertical ? 1 : -1
         anchors.fill: parent
         rowSpacing: 6
-        columnSpacing: 15
+        columnSpacing: 8
 
         Repeater {
             model: SystemTray.items
@@ -24,14 +24,12 @@ Item {
                 required property SystemTrayItem modelData
                 item: modelData
                 monochrome: root.monochromeIcons
-                Layout.fillHeight: !root.vertical
-                Layout.fillWidth: root.vertical
+                Layout.alignment: Qt.AlignVCenter
             }
         }
 
-        Text {
+        StyledText {
             Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
-            font.pixelSize: Theme.fontSize
             color: Theme.subtext
             text: ":3"
         }

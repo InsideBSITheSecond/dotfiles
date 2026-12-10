@@ -47,7 +47,14 @@ TestCase {
     function test_uptime() {
         compare(Stats.uptimeSeconds("3725.42 12000.00\n"), 3725.42)
         compare(Stats.uptimeSeconds("garbage"), null)
-        compare(Stats.formatUptime(3725.42), "01:02:05")
+        compare(Stats.formatUptime(725), "12m")
+        compare(Stats.formatUptime(3725.42), "1h 02m")
+        compare(Stats.formatUptime(2 * 86400 + 3 * 3600 + 59), "2d 3h")
+    }
+
+    function test_padded() {
+        compare(Stats.padded("7%", 4), "7%  ")
+        compare(Stats.padded("100%", 3), "100%")
     }
 
     function test_format_rate() {

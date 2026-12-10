@@ -15,8 +15,8 @@ MouseArea {
 
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
-    implicitWidth: 25
-    implicitHeight: 25
+    implicitWidth: 18
+    implicitHeight: 18
 
     onClicked: event => {
         if (event.button === Qt.LeftButton)

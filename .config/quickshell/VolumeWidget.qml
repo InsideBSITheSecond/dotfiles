@@ -6,8 +6,8 @@ Item {
   id: root
   property real step: 0.02
   property real maxVolume: 1.25
-  width: volText.implicitWidth + 8
-  height: volText.implicitHeight
+  implicitWidth: volText.implicitWidth
+  implicitHeight: volText.implicitHeight
 
   PwObjectTracker { id: tracker; objects: [ Pipewire.defaultAudioSink ] }
 
@@ -26,11 +26,9 @@ Item {
   function nudgeVolume(by) { setVolume(vol + by) }
   function toggleMute() { if (audio) audio.muted = !muted }
 
-  Text {
+  StyledText {
     id: volText
     anchors.centerIn: parent
-    font.family: Theme.font
-    color: Theme.text
     text: {
       if (!ready || !audio) return "󰖁 --%"
       const p = Math.round(Math.min(100, vol * 100))

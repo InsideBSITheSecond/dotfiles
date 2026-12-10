@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-Text {
+StyledText {
   id: windowName
 
   property var screen
@@ -12,7 +12,6 @@ Text {
 
   function maybeUpdateFromActive() {
     const tl = ToplevelManager.activeToplevel
-    //console.warn(windowName.screen)
     if (!tl) return
     // If the active toplevel is on this PanelWindow's screen, record its title
     if (tl.screens.indexOf(windowName.screen) !== -1) {
@@ -35,11 +34,5 @@ Text {
 
   // initial fill
   Component.onCompleted: maybeUpdateFromActive()
-
-    //anchors.verticalCenter: parent.verticalCenter
-    //anchors.left: parent.left; anchors.leftMargin: 12
-    text: lastTitleOnThisScreen.length ? lastTitleOnThisScreen : "—"
-    //color: white
-    //elide: Text.ElideRight
-    //width: parent.width * 0.4
+  text: lastTitleOnThisScreen.length ? lastTitleOnThisScreen : "—"
 }

@@ -3,7 +3,8 @@ import Quickshell
 import "lib/stats.js" as Stats
 
 // Resource readout along the bottom of a screen. All numbers come from
-// the shared SystemStats sampler.
+// the shared SystemStats sampler; values are fixed-width so nothing
+// shifts as they change.
 PanelWindow {
   id: bar
   anchors.bottom: true
@@ -12,29 +13,39 @@ PanelWindow {
   implicitHeight: 22
   color: Theme.transparentize(Theme.surface, 0.45)
 
+  function pct(v) { return Stats.padded(`${v.toFixed(0)}%`, 4) }
+
   readonly property var readings: [
-    `CPU ${SystemStats.cpuPct.toFixed(0)}%`,
-    `Mem ${SystemStats.memPct.toFixed(0)}%`,
-    SystemStats.hasSwap ? `Swap ${SystemStats.swapPct.toFixed(0)}%` : "Swap —",
-    SystemStats.iface
-      ? `Net ${Stats.formatRate(SystemStats.txRate)}↑ ${Stats.formatRate(SystemStats.rxRate)}↓`
-      : "Net —",
-    `Disk /: ${SystemStats.diskUsedPct}%`,
+    { icon: "", value: pct(SystemStats.cpuPct) },                          // cpu
+    { icon: "", value: pct(SystemStats.memPct) },                          // memory
+    { icon: "", value: SystemStats.hasSwap ? pct(SystemStats.swapPct) : "—   " }, // swap
+    { icon: "", value: Stats.padded(Stats.formatRate(SystemStats.txRate), 10) },   // upload
+    { icon: "", value: Stats.padded(Stats.formatRate(SystemStats.rxRate), 10) },   // download
+    { icon: "", value: pct(SystemStats.diskUsedPct) },                     // disk /
   ]
 
   Row {
-    anchors.fill: parent
-    anchors.margins: 8
-    spacing: 45
+    anchors.left: parent.left
+    anchors.leftMargin: 12
+    anchors.verticalCenter: parent.verticalCenter
+    spacing: 14
 
     Repeater {
       model: bar.readings.length
-      Text {
+
+      Row {
         required property int index
-        text: bar.readings[index]
-        font.pixelSize: Theme.fontSizeSmall
-        font.family: Theme.font
-        color: Theme.text
+        spacing: 6
+
+        StyledText {
+          text: bar.readings[index].icon
+          font.pixelSize: Theme.fontSizeSmall
+          color: Theme.subtext
+        }
+        StyledText {
+          text: bar.readings[index].value
+          font.pixelSize: Theme.fontSizeSmall
+        }
       }
     }
   }

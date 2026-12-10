@@ -5,10 +5,10 @@ import QtQuick.Layouts 1.15
 Item {
   id: root
   // ---- config ----
-  property int pad: 6
+  property int pad: 0
   property int gap: 10
-  property int animMs: 500
-  property int iconPx: 18
+  property int animMs: 300
+  property int iconPx: 15
   property string leaderGlyph: "󰤁"
   // Shown right-to-left next to the leader: [{ glyph, trigger }]
   property var actions: [
@@ -27,9 +27,11 @@ Item {
   readonly property int collapsedW: leaderW + pad*2
   readonly property int fullW: leaderW + (extraW > 0 ? gap + extraW : 0) + pad*2
 
-  // Outer shell is ALWAYS full width; we slide content inside
-  width: fullW
-  height: Math.max(leader.implicitHeight, extraRow.implicitHeight) + pad*2
+  // The drawer itself grows, so whatever holds it (the bar island)
+  // widens with it instead of reserving the expanded width up front.
+  implicitWidth: expanded ? fullW : collapsedW
+  implicitHeight: Math.max(leader.implicitHeight, extraRow.implicitHeight) + pad*2
+  Behavior on implicitWidth { NumberAnimation { duration: animMs; easing.type: Easing.InOutCubic } }
   clip: true
 
   // One hover tracker layered on top; doesn’t steal clicks
@@ -52,13 +54,14 @@ Item {
     onTriggered: if (!hoverArea.containsMouse) root.expanded = false
   }
 
-  // Slide the content to keep the RIGHT edge fixed
+  // Content keeps its full width, pinned to the right edge, so the
+  // leader stays put while the actions are revealed to its left.
   Item {
     id: slider
-    anchors.fill: parent
-    // When collapsed, shift content so only the rightmost (leader) is visible.
-    x: root.expanded ? 0 : (fullW - collapsedW)
-    Behavior on x { NumberAnimation { duration: animMs; easing.type: Easing.InOutCubic } }
+    anchors.right: parent.right
+    anchors.top: parent.top
+    anchors.bottom: parent.bottom
+    width: root.fullW
 
     Row {
       id: row
@@ -71,8 +74,8 @@ Item {
       // --- Leader (always at the right edge) ---
       Item {
         id: leader
-        implicitWidth: leaderText.implicitWidth + 8
-        implicitHeight: leaderText.implicitHeight + 8
+        implicitWidth: leaderText.implicitWidth + 4
+        implicitHeight: leaderText.implicitHeight
 
         Text {
           id: leaderText
@@ -105,8 +108,8 @@ Item {
           model: root.actions
           delegate: Item {
             required property var modelData
-            implicitWidth: glyph.implicitWidth + 8
-            implicitHeight: glyph.implicitHeight + 8
+            implicitWidth: glyph.implicitWidth + 4
+            implicitHeight: glyph.implicitHeight
 
             Text {
               id: glyph
@@ -114,10 +117,13 @@ Item {
               text: modelData.glyph
               font.pixelSize: iconPx
               font.family: Theme.font
-              color: Theme.text
+              color: action.containsMouse ? Theme.accent : Theme.text
+              Behavior on color { ColorAnimation { duration: Theme.animMs } }
             }
             MouseArea {
+              id: action
               anchors.fill: parent
+              hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onClicked: modelData.trigger()
             }

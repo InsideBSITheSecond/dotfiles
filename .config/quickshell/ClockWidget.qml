@@ -1,5 +1,5 @@
 import QtQuick
 
-Text {
+StyledText {
   text: Time.time
 }
