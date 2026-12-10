@@ -64,11 +64,33 @@ MouseArea {
         }
     }
 
-    StyledToolTip {
-        content: root.item.tooltipDescription.length > 0
-            ? `${root.item.id} • ${root.item.tooltipDescription}`
-            : root.item.id
-        extraVisibleCondition: root.containsMouse
-        alternativeVisibleCondition: extraVisibleCondition
+    // A separate popup window: a Controls ToolTip would be drawn inside the
+    // 35px bar, on top of the icon, and swallow its clicks.
+    PopupWindow {
+        anchor.item: root
+        anchor.rect.y: root.barAtBottom ? -4 : Math.round(root.height) + 4
+        anchor.rect.width: Math.round(root.width)
+        anchor.edges: root.barAtBottom ? Edges.Top : Edges.Bottom
+        anchor.gravity: root.barAtBottom ? Edges.Top : Edges.Bottom
+        visible: root.containsMouse && !menu.visible
+        color: "transparent"
+        implicitWidth: label.implicitWidth + 20
+        implicitHeight: label.implicitHeight + 10
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.rounding
+            color: Theme.tooltip
+
+            StyledText {
+                id: label
+                anchors.centerIn: parent
+                text: root.item.tooltipDescription.length > 0
+                    ? `${root.item.id} • ${root.item.tooltipDescription}`
+                    : root.item.id
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.onTooltip
+            }
+        }
     }
 }
