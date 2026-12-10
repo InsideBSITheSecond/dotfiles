@@ -81,6 +81,7 @@ Singleton {
         property color m3scrim: "#000000"
         property color m3inverseSurface: "#f1dedc"
         property color m3onInverseSurface: "#392e2d"
+        property color m3inverseOnSurface: m3onInverseSurface
         property color m3inversePrimary: "#904a44"
         property color m3surfaceTint: "#ffb3ac"
 
@@ -174,8 +175,10 @@ Singleton {
             property string normal: uiFont
         }
         property QtObject pixelSize: QtObject {
+            property int smaller: 12
             property int textSmall: 13
             property int textBase: 15
+            property int normal: 15
             property int textMedium: 16
             property int textLarge: 19
             property int iconLarge: 22

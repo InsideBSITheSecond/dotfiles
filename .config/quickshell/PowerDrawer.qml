@@ -128,13 +128,15 @@ Item {
         // Shutdown
         IconButton {
           label: ""
-          onTriggered: runner.exec(["shutdown",  "now"])
+          onTriggered: runner.exec(["hyprctl", "dispatch", "exec",
+                                    "hyprshutdown -t 'Shutting down...' --post-cmd 'shutdown -P 0'"])
         }
 
         // Arch
         IconButton {
           label: ""
-          onTriggered: runner.exec(["pkexec",  "/home/insidebsi/.config/quickshell/scripts/systemd-reboot.sh", "arch"])
+          onTriggered: runner.exec(["hyprctl", "dispatch", "exec",
+                                    "hyprshutdown -t 'Restarting...' --post-cmd 'reboot'"])
         }
         // Windows
         IconButton {

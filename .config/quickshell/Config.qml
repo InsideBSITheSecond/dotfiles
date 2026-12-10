@@ -6,7 +6,7 @@ import Quickshell.Io
 
 Singleton {
     id: root
-    property string filePath: Directories.shellConfigPath
+    property string filePath: Quickshell.dataPath("config.json")
     property alias options: configOptionsJsonAdapter
 
     function setNestedValue(nestedKey, value) {

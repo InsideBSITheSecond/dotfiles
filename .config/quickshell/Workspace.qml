@@ -37,8 +37,8 @@ Column {
        *  stay consistent with the previous behaviour.
        */
     property int monitorBase:
-        monitorName === "HDMI-A-1" ? -10 :
-        monitorName === "HDMI-A-2" ? 20 : 0
+        monitorName === "HDMI-A-2" ? -10 :
+        monitorName === "HDMI-A-1" ? 20 : 0
 
     /* --------------------------------------------------------------------
        *  Active workspace of this monitor, shown as “X”.
@@ -49,14 +49,15 @@ Column {
        *  and then offset it with `monitorBase`.
        */
   property string displayedWorkspace: {
-        let raw = parseInt(myMonitor.activeWorkspace.id)
-    return monitorBase + ((raw - 1) % 10) + 1
+    const ws = myMonitor?.activeWorkspace
+    if (!ws) return ""
+    return monitorBase + ((parseInt(ws.id) - 1) % 10) + 1
   }
 
   function displayTextForWorkspace(w) {
-    if (w.id === Hyprland.focusedWorkspace.id)
+    if (w.id === Hyprland.focusedWorkspace?.id)
       return " "
-    else if (w.id === myMonitor.activeWorkspace.id)
+    else if (w.id === myMonitor?.activeWorkspace?.id)
       return " "
     else if (w.urgent)
       return " "
@@ -94,19 +95,11 @@ Column {
        */
   Row {
     Repeater {
-      /* Filter the global workspace list so that only workspaces belonging
-         to this monitor are returned.  The ID ranges you described are used:
-           center   : 1‑10
-           left     : 11‑20
-           right    : 21‑30
-      */
-      model: Array.from(Hyprland.workspaces.values).filter(w => {
-        const id = parseInt(w.id)
-        if (monitorName === "HDMI-A-1")       return id >= 11 && id <= 20   // left
-        if (monitorName === "HDMI-A-2")       return id >= 21 && id <= 30   // right
-        /* otherwise assume center monitor */
-        return id >= 1  && id <= 10
-      })
+      // Only workspaces Hyprland currently places on this monitor,
+      // sorted by id (no hard-coded monitor -> id-range mapping).
+      model: Array.from(Hyprland.workspaces.values)
+        .filter(w => w.monitor && w.monitor === workspaceRoot.myMonitor)
+        .sort((a, b) => a.id - b.id)
 
       Text {
         text: displayTextForWorkspace(modelData)
