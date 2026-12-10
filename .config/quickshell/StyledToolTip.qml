@@ -17,7 +17,7 @@ ToolTip {
     visible: opacity > 0
 
     Behavior on opacity {
-        animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+        NumberAnimation { duration: Theme.animMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.animCurve }
     }
 
     background: null
@@ -31,26 +31,26 @@ ToolTip {
             id: backgroundRectangle
             anchors.bottom: contentItemBackground.bottom
             anchors.horizontalCenter: contentItemBackground.horizontalCenter
-            color: Appearance?.colors.colTooltip ?? "#3C4043"
-            radius: Appearance?.rounding.verysmall ?? 7
+            color: Theme.tooltip
+            radius: Theme.rounding
             width: internalVisibleCondition ? (tooltipTextObject.width + 2 * padding) : 0
             height: internalVisibleCondition ? (tooltipTextObject.height + 2 * padding) : 0
             clip: true
 
             Behavior on width {
-                animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+                NumberAnimation { duration: Theme.animMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.animCurve }
             }
             Behavior on height {
-                animation: Appearance?.animation.elementMoveFast.numberAnimation.createObject(this)
+                NumberAnimation { duration: Theme.animMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.animCurve }
             }
 
             StyledText {
                 id: tooltipTextObject
                 anchors.centerIn: parent
                 text: content
-                font.pixelSize: Appearance?.font.pixelSize.smaller ?? 14
+                font.pixelSize: Theme.fontSizeSmall
                 font.hintingPreference: Font.PreferNoHinting // Prevent shaky text
-                color: Appearance?.colors.colOnTooltip ?? "#FFFFFF"
+                color: Theme.onTooltip
                 wrapMode: Text.Wrap
             }
         }   

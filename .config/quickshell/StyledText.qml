@@ -11,17 +11,17 @@ Text {
     verticalAlignment: Text.AlignVCenter
     font {
         hintingPreference: Font.PreferFullHinting
-        family: Appearance?.font.family.uiFont ?? "sans-serif"
-        pixelSize: Appearance?.font.pixelSize.normal ?? 15
+        family: Theme.font
+        pixelSize: Theme.fontSize
     }
-    color: Appearance?.m3colors.m3onBackground ?? "black"
-    linkColor: Appearance?.m3colors.m3primary
+    color: Theme.text
+    linkColor: Theme.accent
 
     component Anim: NumberAnimation {
         target: root
         duration: 300 / 2
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve
+        easing.bezierCurve: Theme.animCurve
     }
 
     Behavior on text {

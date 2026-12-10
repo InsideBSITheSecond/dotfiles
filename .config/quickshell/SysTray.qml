@@ -31,8 +31,8 @@ Item {
 
         Text {
             Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
-            font.pixelSize: Appearance.font.pixelSize.normal
-            color: Appearance.colors.colSubtext
+            font.pixelSize: Theme.fontSize
+            color: Theme.subtext
             text: ":3"
         }
     }

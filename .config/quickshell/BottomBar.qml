@@ -10,7 +10,7 @@ PanelWindow {
   anchors.left: true
   anchors.right: true
   implicitHeight: 22
-  color: Qt.rgba(0, 0, 0, 0.55)
+  color: Theme.transparentize(Theme.surface, 0.45)
 
   readonly property var readings: [
     `CPU ${SystemStats.cpuPct.toFixed(0)}%`,
@@ -32,9 +32,9 @@ PanelWindow {
       Text {
         required property int index
         text: bar.readings[index]
-        font.pixelSize: 12
-        font.family: "monospace"
-        color: "#ddd"
+        font.pixelSize: Theme.fontSizeSmall
+        font.family: Theme.font
+        color: Theme.text
       }
     }
   }

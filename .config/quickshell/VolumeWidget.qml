@@ -29,8 +29,8 @@ Item {
   Text {
     id: volText
     anchors.centerIn: parent
-    font.family: "monospace"
-    color: "#ddd"
+    font.family: Theme.font
+    color: Theme.text
     text: {
       if (!ready || !audio) return "󰖁 --%"
       const p = Math.round(Math.min(100, vol * 100))

@@ -9,7 +9,6 @@ Item {
   property int gap: 10
   property int animMs: 500
   property int iconPx: 18
-  property string fontFamily: ""   // e.g. "JetBrainsMono Nerd Font"
   property string leaderGlyph: "󰤁"
   // Shown right-to-left next to the leader: [{ glyph, trigger }]
   property var actions: [
@@ -80,8 +79,8 @@ Item {
           anchors.centerIn: parent
           text: leaderGlyph
           font.pixelSize: iconPx
-          font.family: fontFamily
-          color: "#ddd"
+          font.family: Theme.font
+          color: Theme.text
         }
 
         // Click only; no hover here to avoid hover fights
@@ -114,8 +113,8 @@ Item {
               anchors.centerIn: parent
               text: modelData.glyph
               font.pixelSize: iconPx
-              font.family: fontFamily
-              color: "#ddd"
+              font.family: Theme.font
+              color: Theme.text
             }
             MouseArea {
               anchors.fill: parent

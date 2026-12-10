@@ -16,8 +16,7 @@ Scope {
       screen: modelData
       implicitHeight: 35
 
-      SystemPalette { id: pal }
-      color: pal.midlight 
+      color: Theme.panel
 
       anchors {
         top: true
@@ -33,18 +32,18 @@ Scope {
 
         Rectangle {
           id: barLeft
-          color: pal.window
+          color: Theme.surface
           Layout.fillWidth: true
           Layout.preferredHeight: 150
 
           RowLayout {
             Username {
               id: username
-              color: pal.text
+              color: Theme.text
             }
 
             WindowName {
-              color: pal.text
+              color: Theme.text
               screen: barRoot.screen
             }
           }
@@ -53,19 +52,19 @@ Scope {
 
         Rectangle {
           id: barCenter
-          color: pal.window
+          color: Theme.surface
           Layout.fillWidth: true
           Layout.fillHeight: true
 
           Workspace {
             screen: barRoot.screen
-            color: pal.text
+            color: Theme.text
           }
         }
 
         Rectangle {
           id: barRight
-          color: pal.window
+          color: Theme.surface
           Layout.preferredWidth: 650
           Layout.preferredHeight: 150
 
@@ -84,17 +83,15 @@ Scope {
 
             ClockWidget {
               id: clock
-              color: pal.text
+              color: Theme.text
               
             }
 
             PowerDrawer {
-              // Optional tweaks:
               pad: 6
               gap: 10
               animMs: 500
               //leaderText: "⏻"
-              fontFamily: "JetBrainsMono Nerd Font" // or whatever you use
             }
           }
         }
