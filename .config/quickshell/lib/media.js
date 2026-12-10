@@ -1,6 +1,17 @@
 .pragma library
 
-// Pure helpers for MediaPlayer: formatting and progress maths.
+// Pure helpers for MediaWidget and MediaCard. Players are anything with
+// `dbusName` and `isPlaying`, so these run against plain objects in tests.
+
+// The player the bar shows: the one that last started playing while it
+// still exists, otherwise whatever is playing, otherwise the first one.
+function pickPlayer(players, focusId) {
+    const list = players || []
+    return list.find(p => p.dbusName === focusId)
+        || list.find(p => p.isPlaying)
+        || list[0]
+        || null
+}
 
 // Seconds → "m:ss", or "h:mm:ss" from an hour up.
 function formatTime(seconds) {

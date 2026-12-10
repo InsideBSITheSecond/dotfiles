@@ -5,6 +5,18 @@ import "../lib/media.js" as Media
 TestCase {
     name: "Media"
 
+    readonly property var mpd:     ({ dbusName: "org.mpris.MediaPlayer2.mpd", isPlaying: false })
+    readonly property var browser: ({ dbusName: "org.mpris.MediaPlayer2.firefox", isPlaying: true })
+
+    function test_pick_prefers_focus_then_playing_then_first() {
+        compare(Media.pickPlayer([mpd, browser], "org.mpris.MediaPlayer2.mpd"), mpd)
+        compare(Media.pickPlayer([mpd, browser], ""), browser)
+        compare(Media.pickPlayer([mpd, browser], "gone"), browser)
+        compare(Media.pickPlayer([mpd], "gone"), mpd)
+        compare(Media.pickPlayer([], ""), null)
+        compare(Media.pickPlayer(null, ""), null)
+    }
+
     function test_format_time() {
         compare(Media.formatTime(0), "0:00")
         compare(Media.formatTime(65.9), "1:05")
