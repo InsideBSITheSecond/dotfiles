@@ -44,6 +44,7 @@ Scope {
         anchors.rightMargin: 4
         anchors.verticalCenter: parent.verticalCenter
 
+        MediaWidget {}
         VolumeWidget {
           step: 0.05
           maxVolume: 1.5
