@@ -58,8 +58,7 @@ Scope {
           Layout.fillHeight: true
 
           Workspace {
-            monitor: screen
-            monitorName: screen.name
+            screen: barRoot.screen
             color: pal.text
           }
         }
