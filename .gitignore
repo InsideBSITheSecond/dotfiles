@@ -3,3 +3,10 @@
 
 .config/eww
 .config/nvim/lazy-lock.json
+
+# nested WIP repo, tracked separately
+.config/quickshell2
+
+# AI agent tooling
+.opencode
+opencode.json
