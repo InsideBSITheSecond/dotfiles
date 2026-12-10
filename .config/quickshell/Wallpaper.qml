@@ -54,6 +54,7 @@ Scope {
         if (root.busy) { d.pending = path; return }
         if (path === root.current) return
         d.gen++
+        d.t0 = Date.now()
         d.newPath = path
         d.oldPath = root.current
         d.mapPath = ""
@@ -79,7 +80,18 @@ Scope {
         id: scan
         running: true
         command: ["find", "-L"].concat(root.folders).concat(["-maxdepth", "3", "-type", "f"])
-        stdout: StdioCollector { onStreamFinished: root.paths = Wall.imagesIn(text) }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.paths = Wall.imagesIn(text)
+                if (!warmer.running) warmer.running = true
+            }
+        }
+    }
+    // Cut out new wallpapers in the background, at low priority, so that a
+    // change never has to wait for (or burn the CPU on) BiRefNet.
+    Process {
+        id: warmer
+        command: ["nice", "-n", "19", Quickshell.shellDir + "/scripts/wallfx.py", "warm"].concat(root.folders)
     }
 
     LazyLoader {
@@ -108,20 +120,35 @@ Scope {
         property real t: 0
         property real fade: 0
         property real seed: 0
-        property int ready: 0
+        property double t0: 0
         readonly property bool outline: mapPath !== ""
+        // Every screen decodes at this size, so each file is decoded once
+        // (the pixmap cache shares it) rather than once per screen.
+        readonly property size decodeSize: {
+            let w = 1, h = 1
+            for (const s of Quickshell.screens) {
+                w = Math.max(w, Math.ceil(s.width * s.devicePixelRatio))
+                h = Math.max(h, Math.ceil(s.height * s.devicePixelRatio))
+            }
+            return Qt.size(w, h)
+        }
 
         function load() {
             mapTimeout.stop()
-            d.ready = 0
             d.seed = Math.random() * 100
             d.phase = "loading"
             loadTimeout.restart()
+            d.checkReady()
         }
-        function screenReady() {
+        // The images start decoding while the map is looked up, so they may
+        // be ready before the loading phase is.
+        function checkReady() {
             if (d.phase !== "loading") return
-            if (++d.ready < Quickshell.screens.length) return
+            const wins = overlays.instances
+            if (wins.some(w => w.failed)) { d.plainSwap(); return }
+            if (wins.length < Quickshell.screens.length || !wins.every(w => w.loaded)) return
             loadTimeout.stop()
+            console.info(`wallpaper: ${d.outline ? "outline" : "bloom"} ready in ${Date.now() - d.t0} ms`)
             d.phase = "fadein"
             fadeIn.restart()
         }
@@ -205,6 +232,7 @@ Scope {
 
     // ── The overlay, one per screen ───────────────────────────
     Variants {
+        id: overlays
         model: Quickshell.screens
 
         PanelWindow {
@@ -219,33 +247,32 @@ Scope {
             anchors { top: true; bottom: true; left: true; right: true }
             mask: Region {}
 
-            readonly property size px: Qt.size(Math.ceil(modelData.width * modelData.devicePixelRatio),
-                                              Math.ceil(modelData.height * modelData.devicePixelRatio))
             readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
                                            && (!d.outline || mapImg.status === Image.Ready)
             readonly property bool failed: oldImg.status === Image.Error || newImg.status === Image.Error
                                            || mapImg.status === Image.Error
-            onLoadedChanged: if (loaded) d.screenReady()
-            onFailedChanged: if (failed && d.phase === "loading") d.plainSwap()
+            onLoadedChanged: d.checkReady()
+            onFailedChanged: d.checkReady()
 
             function crop(img) {
                 const c = Wall.coverCrop(img.implicitWidth, img.implicitHeight, width, height)
                 return Qt.vector4d(c.x, c.y, c.w, c.h)
             }
 
-            // Loaded at the smallest size that still covers the screen.
+            // Decoded at the smallest size that still covers the screens, once
+            // for all of them (cache: true), from the moment the change starts.
             Image {
-                id: oldImg; visible: false; asynchronous: true; cache: false
-                fillMode: Image.PreserveAspectCrop; sourceSize: win.px
+                id: oldImg; visible: false; asynchronous: true
+                fillMode: Image.PreserveAspectCrop; sourceSize: d.decodeSize
                 source: d.phase !== "idle" && d.oldPath ? "file://" + d.oldPath : ""
             }
             Image {
-                id: newImg; visible: false; asynchronous: true; cache: false
-                fillMode: Image.PreserveAspectCrop; sourceSize: win.px
+                id: newImg; visible: false; asynchronous: true
+                fillMode: Image.PreserveAspectCrop; sourceSize: d.decodeSize
                 source: d.phase !== "idle" && d.newPath ? "file://" + d.newPath : ""
             }
             Image {
-                id: mapImg; visible: false; asynchronous: true; cache: false
+                id: mapImg; visible: false; asynchronous: true
                 source: d.phase !== "idle" && d.mapPath ? "file://" + d.mapPath : ""
             }
 

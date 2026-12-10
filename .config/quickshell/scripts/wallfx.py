@@ -29,7 +29,7 @@ premultiplies alpha textures, which would corrupt the numbers):
 
 Usage:
   wallfx.py map IMG    print the map's path; exit 1 if IMG has no clear subject
-  wallfx.py warm DIR   build the maps for every image under DIR
+  wallfx.py warm DIR.. build the maps for every image under each DIR
 
 The first run downloads the Python deps (uv) and the model (~200 MB).
 """
@@ -172,11 +172,15 @@ def main(argv):
             return 1
         print(found)
         return 0
-    if len(argv) == 3 and argv[1] == "warm":
-        for f in sorted(Path(argv[2]).expanduser().rglob("*")):
-            if f.is_file() and f.suffix.lower() in EXTS:
-                found = map_for(f)
-                print(f"{f.name}: {found or 'no clear subject'}", flush=True)
+    if len(argv) >= 3 and argv[1] == "warm":
+        for d in argv[2:]:
+            d = Path(d).expanduser()
+            if not d.is_dir():
+                continue
+            for f in sorted(d.rglob("*")):
+                if f.is_file() and f.suffix.lower() in EXTS:
+                    found = map_for(f)
+                    print(f"{f.name}: {found or 'no clear subject'}", flush=True)
         return 0
     print(__doc__, file=sys.stderr)
     return 2
