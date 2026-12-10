@@ -1,7 +1,6 @@
 // PowerDrawer.qml
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import Quickshell.Io
 
 Item {
   id: root
@@ -12,6 +11,13 @@ Item {
   property int iconPx: 18
   property string fontFamily: ""   // e.g. "JetBrainsMono Nerd Font"
   property string leaderGlyph: "󰤁"
+  // Shown right-to-left next to the leader: [{ glyph, trigger }]
+  property var actions: [
+    { glyph: "\uf011", trigger: Session.shutdown },          // nf-fa-power_off
+    { glyph: "\uf303", trigger: Session.reboot },            // nf-linux-archlinux
+    { glyph: "\uf17a", trigger: Session.rebootIntoWindows }, // nf-fa-windows
+    { glyph: "\udb81\uddfc", trigger: Session.logout },      // nf-md-logout
+  ]
 
   // ---- internal state ----
   property bool expanded: false
@@ -96,57 +102,27 @@ Item {
         // (clipping + opacity handle the effect)
         Behavior on opacity { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
 
-        // Helper for icon buttons
-        component IconButton: Item {
-          property string label: "?"
-          property string col: "#ddd"
-          signal triggered()
-          implicitWidth: glyph.implicitWidth + 8
-          implicitHeight: glyph.implicitHeight + 8
+        Repeater {
+          model: root.actions
+          delegate: Item {
+            required property var modelData
+            implicitWidth: glyph.implicitWidth + 8
+            implicitHeight: glyph.implicitHeight + 8
 
-          Text {
-            id: glyph
-            anchors.centerIn: parent
-            text: label
-            font.pixelSize: iconPx
-            font.family: fontFamily
-            color: col
+            Text {
+              id: glyph
+              anchors.centerIn: parent
+              text: modelData.glyph
+              font.pixelSize: iconPx
+              font.family: fontFamily
+              color: "#ddd"
+            }
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: modelData.trigger()
+            }
           }
-          MouseArea {
-            id: mouseArea
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: triggered()
-          }
-        }
-
-        // Command runner
-        Process { id: runner
-        stdout: StdioCollector { waitForEnd: true }
-        stderr: StdioCollector { waitForEnd: true } }
-
-        // Shutdown
-        IconButton {
-          label: ""
-          onTriggered: runner.exec(["hyprctl", "dispatch", "exec",
-                                    "hyprshutdown -t 'Shutting down...' --post-cmd 'shutdown -P 0'"])
-        }
-
-        // Arch
-        IconButton {
-          label: ""
-          onTriggered: runner.exec(["hyprctl", "dispatch", "exec",
-                                    "hyprshutdown -t 'Restarting...' --post-cmd 'reboot'"])
-        }
-        // Windows
-        IconButton {
-          label: ""
-          onTriggered: runner.exec(["pkexec",  "/home/insidebsi/.config/quickshell/scripts/systemd-reboot.sh", "win"])
-        }
-        // Logout
-        IconButton {
-          label: "󰗼"
-          onTriggered: runner.exec(["hyprctl",  "dispatch", "exit"])
         }
       }
     }
