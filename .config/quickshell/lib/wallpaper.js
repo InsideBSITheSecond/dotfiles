@@ -1,0 +1,43 @@
+.pragma library
+
+// Pure helpers for Wallpaper.qml.
+
+const IMAGE_EXT = /\.(png|jpe?g|webp|bmp)$/i
+
+function isImage(name) {
+    return IMAGE_EXT.test(String(name))
+}
+
+// The part of an iw x ih image that covers a sw x sh screen, centred: what
+// awww's default "crop" resize shows. As uv { x, y, w, h }, so that
+// image uv = (x, y) + screen uv * (w, h).
+function coverCrop(iw, ih, sw, sh) {
+    if (!(iw > 0 && ih > 0 && sw > 0 && sh > 0)) return { x: 0, y: 0, w: 1, h: 1 }
+    const ia = iw / ih, sa = sw / sh
+    if (ia > sa) {
+        const w = sa / ia
+        return { x: (1 - w) / 2, y: 0, w: w, h: 1 }
+    }
+    const h = ia / sa
+    return { x: 0, y: (1 - h) / 2, w: 1, h: h }
+}
+
+// `awww query` output → the image the first output shows, or "" if none.
+//   DP-2: 1920x1080, scale: 1, currently displaying: image: /path/to/a.png
+function displayed(queryText) {
+    for (const line of String(queryText).split("\n")) {
+        const m = line.match(/currently displaying: image: (.+)$/)
+        if (m) return m[1].trim()
+    }
+    return ""
+}
+
+// A random entry of `paths` other than `current` (if there is another).
+// `rand` is injectable for tests.
+function pickOther(paths, current, rand) {
+    const r = rand || Math.random
+    const others = paths.filter(p => p !== current)
+    const pool = others.length ? others : paths
+    if (!pool.length) return ""
+    return pool[Math.min(pool.length - 1, Math.floor(r() * pool.length))]
+}

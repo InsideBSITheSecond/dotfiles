@@ -15,6 +15,10 @@ hl.bind(MainMod.."SHIFT + P", hl.dsp.exec_cmd("hyprpicker"))
 -- Clipboard History
 hl.bind(MainMod.."V", hl.dsp.exec_cmd("cliphist list | rofi -dmenu | cliphist decode | wl-copy"))
 
+-- Wallpaper picker (quickshell/Wallpaper.qml)
+hl.bind(MainMod.."W", hl.dsp.exec_cmd("qs -p ~/.config/quickshell ipc call wallpaper toggle"))
+hl.bind(MainMod.."SHIFT + W", hl.dsp.exec_cmd("qs -p ~/.config/quickshell ipc call wallpaper random"))
+
 -- ROFI
 hl.bind(MainMod.."CTRL + RETURN", hl.dsp.exec_cmd("rofi -show drun")) 
 hl.bind(MainMod.."ALT + RETURN", hl.dsp.exec_cmd("rofi -terminal kitty -show ssh"))
