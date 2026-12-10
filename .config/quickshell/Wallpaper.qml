@@ -21,7 +21,12 @@ import "lib/wallpaper.js" as Wall
 // If loading fails, awww changes on its own with a plain fade.
 //
 // IPC:  qs ipc call wallpaper toggle | set PATH | random | current
+//                             | online QUERY | save
 // Keys: SUPER+W opens the picker, SUPER+SHIFT+W picks at random.
+//
+// Online: Tab in the picker switches to wallhaven.cc (SFW, at least the
+// largest screen's size; `/` searches). A pick is downloaded to `cacheDir`
+// only; it joins the folders only when saved (`s`, or `ipc call … save`).
 //
 // Setup: awww-daemon runs from hypr/autostart. The picker lists the images
 // (and GIFs) under `folders`, subfolders included; $WALLPAPER_DIR replaces
@@ -49,6 +54,55 @@ Scope {
     readonly property bool busy: d.phase !== "idle"
     property var paths: []             // every wallpaper under `folders`
 
+    // ── Online (wallhaven.cc) ─────────────────────────────────
+    // Picks are downloaded here, never into `folders`; `s` in the picker
+    // (or `ipc call wallpaper save`) copies one into folders[0].
+    property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache")
+                              + "/quickshell/wallpapers/wallhaven"
+    property bool online: false        // the picker's source
+    property string query: ""
+    property var found: []             // parsed results, every page so far
+    property int page: 0
+    property int lastPage: 1
+    property string status: ""
+    readonly property var entries: online
+        ? found.map(i => ({ path: Wall.cachePath(cacheDir, i), thumb: i.thumb, name: i.file,
+                            detail: i.resolution, url: i.url }))
+        : paths.map(p => ({ path: p, thumb: "file://" + p, name: p.slice(p.lastIndexOf("/") + 1),
+                            detail: "", url: "" }))
+
+    function search(q) {
+        root.query = String(q || "").trim()
+        root.found = []
+        root.page = 0
+        root.lastPage = 1
+        // A page still coming in is for the old query: stop it, then start.
+        if (searcher.running) { searcher.again = true; searcher.running = false }
+        else root.more()
+    }
+    function more() {
+        if (searcher.running || root.page >= root.lastPage) return
+        searcher.q = root.query
+        searcher.command = ["curl", "-sfL", "--max-time", "20",
+                            Wall.searchUrl(root.query, root.page + 1, Wall.atLeast(Quickshell.screens))]
+        root.status = "Searching wallhaven…"
+        searcher.running = true
+    }
+    function toggleSource() {
+        root.online = !root.online
+        root.status = ""
+        if (root.online && !root.found.length) root.search(root.query)
+    }
+    // Local entries are already files: apply at once. Online ones download first.
+    function pick(entry) {
+        if (!entry.url) { root.pickerOpen = false; root.set(entry.path); return }
+        downloader.fetch(entry, "apply")
+    }
+    function save(entry) {
+        if (!entry || !entry.url) return
+        downloader.fetch(entry, "save")
+    }
+
     function set(path) {
         if (!path) return
         if (root.busy) { d.pending = path; return }
@@ -73,6 +127,85 @@ Scope {
         function set(path: string): void { root.set(path) }
         function random(): void { root.random() }
         function current(): string { return root.current }
+        // Open the picker on wallhaven results ("" → the top list).
+        function online(query: string): void {
+            root.online = true
+            root.search(query)
+            if (!root.pickerOpen) { scan.running = true; root.pickerOpen = true }
+        }
+        // Keep the current wallpaper if it came from wallhaven.
+        function save(): void {
+            if (!root.current.startsWith(root.cacheDir + "/")) return
+            saver.save(root.current)
+        }
+    }
+
+    // One page of results; stale pages (the query changed) are dropped.
+    Process {
+        id: searcher
+        property string q: ""
+        property bool again: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (searcher.q !== root.query) return
+                const r = Wall.parseSearch(text)
+                if (!text) return   // curl failed: onExited says so
+                const have = {}
+                for (const i of root.found) have[i.id] = true
+                root.found = root.found.concat(r.items.filter(i => !have[i.id]))
+                root.page++
+                root.lastPage = r.lastPage
+                root.status = root.found.length ? "" : (r.lastPage ? "Nothing found" : "wallhaven sent something odd")
+            }
+        }
+        onExited: code => {
+            if (again) { again = false; Qt.callLater(root.more); return }
+            if (code !== 0 && searcher.q === root.query)
+                root.status = code === 22 ? "wallhaven refused (rate limited?)" : "Can't reach wallhaven.cc"
+        }
+    }
+
+    // Downloads one image into the cache (skipped if it is already there),
+    // then applies or saves it. A request made meanwhile waits its turn;
+    // only the latest one waits.
+    Process {
+        id: downloader
+        property var job: null
+        property var queued: null
+        function fetch(entry, action) {
+            const j = { entry: entry, action: action }
+            if (running) { queued = j; return }
+            job = j
+            command = ["sh", "-c",
+                '[ -s "$2" ] || { mkdir -p "${2%/*}" && curl -sfL --max-time 180 -o "$2.part" "$1" && mv "$2.part" "$2"; } || { rm -f "$2.part"; exit 1; }',
+                "sh", entry.url, entry.path]
+            root.status = "Downloading " + entry.name + "…"
+            running = true
+        }
+        onExited: code => {
+            const j = job
+            job = null
+            if (code !== 0) root.status = "Download failed: " + j.entry.name
+            else if (j.action === "save") saver.save(j.entry.path)
+            else { root.status = ""; root.pickerOpen = false; root.set(j.entry.path) }
+            if (queued) { const q = queued; queued = null; fetch(q.entry, q.action) }
+        }
+    }
+
+    // Copies a cached image into the first wallpaper folder (never overwrites).
+    Process {
+        id: saver
+        property string file: ""
+        function save(path) {
+            if (running) return
+            file = path
+            command = ["sh", "-c", 'mkdir -p "$2" && cp -n "$1" "$2/"', "sh", path, root.folders[0]]
+            running = true
+        }
+        onExited: code => {
+            root.status = code === 0 ? "Saved to " + root.folders[0] : "Couldn't save to " + root.folders[0]
+            if (code === 0) scan.running = true
+        }
     }
 
     // Rescanned whenever the picker opens.
@@ -97,13 +230,20 @@ Scope {
     LazyLoader {
         active: root.pickerOpen
         WallpaperPicker {
-            paths: root.paths
+            entries: root.entries
             folders: root.folders
             current: root.current
+            online: root.online
+            query: root.query
+            status: root.status
             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
                     ?? Quickshell.screens[0]
-            onChosen: path => { root.pickerOpen = false; root.set(path) }
-            onDismissed: root.pickerOpen = false
+            onChosen: entry => root.pick(entry)
+            onSaveWanted: entry => root.save(entry)
+            onSourceToggled: root.toggleSource()
+            onSearched: q => root.search(q)
+            onMoreWanted: root.more()
+            onDismissed: { root.pickerOpen = false; root.status = "" }
         }
     }
 

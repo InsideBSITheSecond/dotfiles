@@ -50,3 +50,51 @@ function pickOther(paths, current, rand) {
     if (!pool.length) return ""
     return pool[Math.min(pool.length - 1, Math.floor(r() * pool.length))]
 }
+
+// ── Online (wallhaven.cc) ─────────────────────────────────────
+// The picker's online source. Nothing is added to the wallpaper folders:
+// a pick is downloaded to a cache, and only saving copies it over.
+
+const WALLHAVEN = "https://wallhaven.cc/api/v1/search"
+
+// The search URL for one page. No query → the toplist; SFW only.
+function searchUrl(query, page, atleast) {
+    const q = String(query || "").trim()
+    const args = [
+        "categories=111", "purity=100",
+        "sorting=" + (q ? "relevance" : "toplist"),
+        "page=" + Math.max(1, page | 0),
+    ]
+    if (q) args.push("q=" + encodeURIComponent(q))
+    if (atleast) args.push("atleast=" + atleast)
+    return WALLHAVEN + "?" + args.join("&")
+}
+
+// A search response → { items: [{ id, url, thumb, resolution, file }], lastPage }.
+// `file` is the image's own name (wallhaven-<id>.<ext>). Bad input → no items.
+function parseSearch(jsonText) {
+    let r
+    try { r = JSON.parse(String(jsonText)) } catch (e) { return { items: [], lastPage: 0 } }
+    const items = ((r && r.data) || [])
+        .filter(w => w && w.path && w.thumbs)
+        .map(w => ({
+            id: String(w.id),
+            url: w.path,
+            thumb: w.thumbs.large || w.thumbs.small || w.thumbs.original,
+            resolution: w.resolution || "",
+            file: w.path.slice(w.path.lastIndexOf("/") + 1),
+        }))
+    return { items: items, lastPage: (r && r.meta && r.meta.last_page) | 0 }
+}
+
+// Where a downloaded item is kept.
+function cachePath(cacheDir, item) {
+    return String(cacheDir).replace(/\/+$/, "") + "/" + item.file
+}
+
+// The "WxH" of the largest screen, as wallhaven's `atleast` wants it.
+function atLeast(screens) {
+    let w = 0, h = 0
+    for (const s of screens || []) { w = Math.max(w, s.width | 0); h = Math.max(h, s.height | 0) }
+    return w > 0 && h > 0 ? w + "x" + h : ""
+}

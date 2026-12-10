@@ -52,4 +52,37 @@ TestCase {
         compare(Wall.pickOther(["/a"], "/a", () => 0.5), "/a")
         compare(Wall.pickOther([], "/a", () => 0.5), "")
     }
+
+    function test_search_url() {
+        compare(Wall.searchUrl("", 1, "1920x1080"),
+                "https://wallhaven.cc/api/v1/search?categories=111&purity=100&sorting=toplist&page=1&atleast=1920x1080")
+        compare(Wall.searchUrl(" dark forest ", 3, ""),
+                "https://wallhaven.cc/api/v1/search?categories=111&purity=100&sorting=relevance&page=3&q=dark%20forest")
+        verify(Wall.searchUrl("a&b", 0).indexOf("page=1&q=a%26b") > 0)
+    }
+
+    function test_parse_search() {
+        const json = JSON.stringify({
+            data: [
+                { id: "9oe8yd", path: "https://w.wallhaven.cc/full/9o/wallhaven-9oe8yd.jpg", resolution: "3840x1634",
+                  thumbs: { large: "https://th.wallhaven.cc/lg/9o/9oe8yd.jpg", small: "s" } },
+                { id: "broken" },
+            ],
+            meta: { current_page: 1, last_page: 538 },
+        })
+        const r = Wall.parseSearch(json)
+        compare(r.lastPage, 538)
+        compare(r.items.length, 1)
+        compare(r.items[0].file, "wallhaven-9oe8yd.jpg")
+        compare(r.items[0].thumb, "https://th.wallhaven.cc/lg/9o/9oe8yd.jpg")
+        compare(r.items[0].resolution, "3840x1634")
+        compare(Wall.parseSearch("<html>rate limited</html>").items, [])
+        compare(Wall.parseSearch("").lastPage, 0)
+    }
+
+    function test_cache_path_and_at_least() {
+        compare(Wall.cachePath("/c/wall/", { file: "wallhaven-x.png" }), "/c/wall/wallhaven-x.png")
+        compare(Wall.atLeast([{ width: 1920, height: 1080 }, { width: 2560, height: 1440 }]), "2560x1440")
+        compare(Wall.atLeast([]), "")
+    }
 }
