@@ -3,111 +3,72 @@ import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Qt5Compat.GraphicalEffects
+
 MouseArea {
-    id : root
-    property var bar: root.QsWindow.window
+    id: root
     required property SystemTrayItem item
-    property bool targetMenuOpen : false
-    hoverEnabled : true
-    acceptedButtons : Qt.LeftButton | Qt.RightButton
-    implicitWidth : 25
-    implicitHeight : 25
-    onClicked : event => {
-        switch (event.button) {
-            case Qt.LeftButton:
-                item.activate()
-                break
-            case Qt.RightButton:
-                if (item.hasMenu) 
-                    menu.open()
-                
-                break
-        }
+    property bool monochrome: true
+
+    // The menu opens away from the screen edge the bar's window sits on.
+    readonly property var window: root.QsWindow.window
+    readonly property bool barAtBottom: !!window && window.anchors.bottom && !window.anchors.top
+
+    hoverEnabled: true
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    implicitWidth: 25
+    implicitHeight: 25
+
+    onClicked: event => {
+        if (event.button === Qt.LeftButton)
+            item.activate()
+        else if (event.button === Qt.RightButton && item.hasMenu)
+            menu.open()
         event.accepted = true
     }
+
     QsMenuAnchor {
-        id : menu
-        menu : root
-            .item
-            .menu
-            anchor
-            .window : bar
-        anchor.rect.x : root.x + (
-                Config
-                .options
-                .bar
-                .vertical
-                ? 0
-                : bar ?. width)
-        anchor.rect.y : root.y + (
-                Config
-                .options
-                .bar
-                .vertical
-                ? bar ?. height
-                : 0)
-        anchor.rect.height : root
-            .height
-            anchor
-            .rect
-            .width : root.width
-        anchor.edges : Config
-            .options
-            .bar
-            .bottom
-                ? (Edges.Top | Edges.Left)
-                : (Edges.Bottom | Edges.Right)
+        id: menu
+        menu: root.item.menu
+        anchor.item: root
+        anchor.rect.y: root.barAtBottom ? 0 : Math.round(root.height)
+        anchor.rect.width: Math.round(root.width)
+        anchor.edges: root.barAtBottom ? Edges.Top : Edges.Bottom
+        anchor.gravity: root.barAtBottom ? Edges.Top : Edges.Bottom
     }
+
     IconImage {
-        id : trayIcon
-        visible : !Config
-            .options
-            .bar
-            .tray
-            .monochromeIcons
-        source : root
-            .item
-            .icon
-            anchors
-            .centerIn : parent
-        width : parent.width
-        height : parent.height
+        id: trayIcon
+        visible: !root.monochrome
+        source: root.item.icon
+        anchors.centerIn: parent
+        width: parent.width
+        height: parent.height
     }
+
     Loader {
-        active : Config
-            .options
-            .bar
-            .tray
-            .monochromeIcons
-        anchors
-        .fill : trayIcon
-    sourceComponent : Item {
-        Desaturate {
-            id : desaturatedIcon
-            visible : false // There's already color overlay
-            anchors.fill : parent
-            source : trayIcon
-            desaturation : 0.8 // 1.0 means fully grayscale
-        }
-        ColorOverlay {
-            anchors.fill : desaturatedIcon
-            source : desaturatedIcon
-            color : ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.9)
+        active: root.monochrome
+        anchors.fill: trayIcon
+        sourceComponent: Item {
+            Desaturate {
+                id: desaturatedIcon
+                visible: false // drawn through the overlay below
+                anchors.fill: parent
+                source: trayIcon
+                desaturation: 0.8
+            }
+            ColorOverlay {
+                anchors.fill: desaturatedIcon
+                source: desaturatedIcon
+                color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.9)
+            }
         }
     }
-}
-StyledToolTip {
-    content : {
-        let c = root.item.id
-        if (root
-                .item
-                .tooltipDescription
-                .length > 0) 
-            c += " • " + root.item.tooltipDescription
-        
-        return c
+
+    StyledToolTip {
+        content: root.item.tooltipDescription.length > 0
+            ? `${root.item.id} • ${root.item.tooltipDescription}`
+            : root.item.id
+        extraVisibleCondition: root.containsMouse
+        alternativeVisibleCondition: extraVisibleCondition
     }
-    extraVisibleCondition : root.containsMouse
-    alternativeVisibleCondition : extraVisibleCondition
-}
 }

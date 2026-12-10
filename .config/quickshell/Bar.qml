@@ -78,9 +78,9 @@ Scope {
 
             SysTray {
               vertical: false
+              monochromeIcons: true
               Layout.fillHeight: false
               Layout.fillWidth: true
-              invertSide: true
             }
 
             ClockWidget {
