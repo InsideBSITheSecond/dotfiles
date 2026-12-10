@@ -23,6 +23,7 @@ Singleton {
         if (postCmd) cmd += ` -p '${postCmd}'`
         if (dryRun) cmd += " --dry-run"
         // Dispatch through Hyprland so the command outlives this shell.
-        Hyprland.dispatch(`exec ${cmd}`)
+        // The config is Lua, so dispatch takes a Lua expression.
+        Hyprland.dispatch(`hl.dsp.exec_cmd("${cmd}")`)
     }
 }
