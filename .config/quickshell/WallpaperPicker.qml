@@ -3,10 +3,11 @@ import Quickshell
 import Quickshell.Wayland
 
 // A strip of slanted cards along the bottom of one screen; the selected one
-// opens out wide. Two sources: the local folders, and wallhaven.cc.
-//   ←/→ (h/l) move   Enter applies   r random   Tab local ↔ online   Esc closes
+// opens out wide. Sources: the local folders, and a few wallpaper sites.
+//   ←/→ (h/l) move   Enter applies   r random   Esc closes
+//   Tab / Shift+Tab next / previous source
 //   mouse: click a card to open it, click the open card to apply
-//   online only:  / search   s save to the wallpaper folder
+//   online only:  / search   s save to the wallpaper folder   f screen-shape filter
 // Online picks are only downloaded to a cache; `s` is what keeps one.
 PanelWindow {
     id: root
@@ -16,12 +17,20 @@ PanelWindow {
     property var entries: []
     property list<string> folders: [] // for the empty message
     property string current: ""
-    property bool online: false
+    property var sources: []          // [{ id, name, search }], "local" first
+    property string sourceId: "local"
+    readonly property bool online: sourceId !== "local"
+    property bool searchable: false
+    property bool fitScreen: true
+    property string ratioLabel: ""
     property string query: ""
     property string status: ""
+    property var task: null           // { label, value } while something runs
     signal chosen(var entry)
     signal saveWanted(var entry)
-    signal sourceToggled()
+    signal sourceWanted(string id)
+    signal sourceCycled(int step)
+    signal fitToggled()
     signal searched(string query)
     signal moreWanted()
     signal dismissed()
@@ -61,11 +70,10 @@ PanelWindow {
                 spacing: 4
                 anchors.verticalCenter: parent.verticalCenter
                 Repeater {
-                    model: ["Local", "Online"]
+                    model: root.sources
                     Rectangle {
-                        required property string modelData
-                        required property int index
-                        readonly property bool on: (index === 1) === root.online
+                        required property var modelData
+                        readonly property bool on: modelData.id === root.sourceId
                         width: tabText.implicitWidth + 20; height: 22
                         radius: height / 2
                         color: on ? Theme.accent : Theme.transparentize(Theme.surface, 0.3)
@@ -73,22 +81,39 @@ PanelWindow {
                         Text {
                             id: tabText
                             anchors.centerIn: parent
-                            text: parent.modelData
+                            text: parent.modelData.name
                             color: parent.on ? Theme.onAccent : Theme.subtext
                             font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
                         }
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: if (!parent.on) root.sourceToggled()
+                            onClicked: { list.placed = false; root.sourceWanted(parent.modelData.id) }
                         }
                     }
                 }
+                // The screen-shape filter (online only).
+                Rectangle {
+                    visible: root.online
+                    width: fitText.implicitWidth + 20; height: 22
+                    radius: height / 2
+                    color: "transparent"
+                    border.width: 1
+                    border.color: root.fitScreen ? Theme.accent : Theme.transparentize(Theme.text, 0.75)
+                    Text {
+                        id: fitText
+                        anchors.centerIn: parent
+                        text: (root.fitScreen ? "◆ " : "◇ ") + (root.ratioLabel || "screen") + " only"
+                        color: root.fitScreen ? Theme.text : Theme.subtext
+                        font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: root.fitToggled() }
+                }
             }
 
-            // Search box (online only).
+            // Search box (sources that can search).
             Rectangle {
                 id: searchBox
-                visible: root.online
+                visible: root.online && root.searchable
                 anchors { left: tabs.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
                 width: 280; height: 22
                 radius: height / 2
@@ -115,7 +140,7 @@ PanelWindow {
                 Text {
                     visible: !search.text && !search.activeFocus
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: "/  search wallhaven (empty: top list)"
+                    text: root.sourceId === "konachan" ? "/  tags, exact (landscape, sky…)" : "/  search (empty: top list)"
                     color: Theme.subtext
                     font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
                 }
@@ -124,15 +149,25 @@ PanelWindow {
 
             Text {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                width: Math.min(implicitWidth, parent.width - (root.online ? searchBox.x + searchBox.width : tabs.width) - 24)
+                width: Math.min(implicitWidth, parent.width - (searchBox.visible ? searchBox.x + searchBox.width : tabs.width) - 24)
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideLeft
-                text: root.status || (list.count === 0 ? (root.online ? "" : "No images in " + root.folders.join(" or "))
-                      : root.online ? "Enter apply · s save · / search · Tab local"
-                      : "Enter apply · r random · Tab online")
-                color: Theme.subtext
+                text: root.task ? root.task.label + (root.task.value >= 0 ? "  " + Math.round(root.task.value * 100) + "%" : "")
+                      : root.status || (list.count === 0 ? (root.online ? "" : "No images in " + root.folders.join(" or "))
+                      : root.online ? "Enter apply · s save · f shape · Tab source"
+                      : "Enter apply · r random · Tab source")
+                color: root.task ? Theme.text : Theme.subtext
                 font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
             }
+        }
+
+        // Along the panel's bottom edge while something downloads or caches.
+        ProgressLine {
+            visible: root.task !== null
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                      leftMargin: Theme.islandRadius; rightMargin: Theme.islandRadius; bottomMargin: 5 }
+            height: 3
+            value: root.task ? root.task.value : -1
         }
 
         // ── The cards ─────────────────────────────────────────
@@ -167,8 +202,10 @@ PanelWindow {
                 else if (e.key === Qt.Key_L) incrementCurrentIndex()
                 else if (e.key === Qt.Key_H) decrementCurrentIndex()
                 else if (e.key === Qt.Key_R && count > 0) apply(Math.floor(Math.random() * count))
-                else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) { placed = false; root.sourceToggled() }
-                else if (e.key === Qt.Key_Slash && root.online) search.forceActiveFocus()
+                else if (e.key === Qt.Key_Tab) { placed = false; root.sourceCycled(1) }
+                else if (e.key === Qt.Key_Backtab) { placed = false; root.sourceCycled(-1) }
+                else if (e.key === Qt.Key_F && root.online) root.fitToggled()
+                else if (e.key === Qt.Key_Slash && root.online && root.searchable) search.forceActiveFocus()
                 else if (e.key === Qt.Key_S && root.online && currentIndex >= 0) root.saveWanted(root.entries[currentIndex])
                 else return
                 e.accepted = true

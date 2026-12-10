@@ -53,36 +53,70 @@ TestCase {
         compare(Wall.pickOther([], "/a", () => 0.5), "")
     }
 
-    function test_search_url() {
-        compare(Wall.searchUrl("", 1, "1920x1080"),
-                "https://wallhaven.cc/api/v1/search?categories=111&purity=100&sorting=toplist&page=1&atleast=1920x1080")
-        compare(Wall.searchUrl(" dark forest ", 3, ""),
+    function test_source_urls() {
+        compare(Wall.sourceUrl("wallhaven", "", 1, { atleast: "1920x1080", ratio: 1920 / 1080 }),
+                "https://wallhaven.cc/api/v1/search?categories=111&purity=100&sorting=toplist&page=1&atleast=1920x1080&ratios=16x9")
+        compare(Wall.sourceUrl("wallhaven", " dark forest ", 3, {}),
                 "https://wallhaven.cc/api/v1/search?categories=111&purity=100&sorting=relevance&page=3&q=dark%20forest")
-        verify(Wall.searchUrl("a&b", 0).indexOf("page=1&q=a%26b") > 0)
+        compare(Wall.sourceUrl("konachan", "sky  clouds", 2),
+                "https://konachan.net/post.json?limit=24&page=2&tags=sky%20clouds%20rating%3As")
+        verify(Wall.sourceUrl("bing", "", 2).endsWith("idx=7"))
+        compare(Wall.sourceUrl("picsum", "", 4), "https://picsum.photos/v2/list?limit=24&page=4")
+        compare(Wall.sourceUrl("nope", "", 1), "")
+        verify(Wall.source("konachan").search); verify(!Wall.source("bing").search)
     }
 
-    function test_parse_search() {
-        const json = JSON.stringify({
-            data: [
-                { id: "9oe8yd", path: "https://w.wallhaven.cc/full/9o/wallhaven-9oe8yd.jpg", resolution: "3840x1634",
-                  thumbs: { large: "https://th.wallhaven.cc/lg/9o/9oe8yd.jpg", small: "s" } },
-                { id: "broken" },
-            ],
-            meta: { current_page: 1, last_page: 538 },
-        })
-        const r = Wall.parseSearch(json)
-        compare(r.lastPage, 538)
-        compare(r.items.length, 1)
+    function test_parse_wallhaven() {
+        const r = Wall.parsePage("wallhaven", JSON.stringify({
+            data: [{ id: "9oe8yd", path: "https://w.wallhaven.cc/full/9o/wallhaven-9oe8yd.jpg",
+                     resolution: "3840x1634", dimension_x: 3840, dimension_y: 1634,
+                     thumbs: { large: "https://th.wallhaven.cc/lg/9o/9oe8yd.jpg" } }, { id: "broken" }],
+            meta: { last_page: 538 } }), 1)
+        compare(r.items.length, 1); verify(r.more)
         compare(r.items[0].file, "wallhaven-9oe8yd.jpg")
-        compare(r.items[0].thumb, "https://th.wallhaven.cc/lg/9o/9oe8yd.jpg")
-        compare(r.items[0].resolution, "3840x1634")
-        compare(Wall.parseSearch("<html>rate limited</html>").items, [])
-        compare(Wall.parseSearch("").lastPage, 0)
+        compare(r.items[0].width, 3840)
+        compare(Wall.parsePage("wallhaven", "<html>rate limited</html>", 1).items, [])
+    }
+
+    function test_parse_konachan_bing_picsum() {
+        const k = Wall.parsePage("konachan", JSON.stringify([
+            { id: 7, rating: "s", width: 3840, height: 2160, jpeg_url: "https://k/jpeg/x.jpg", sample_url: "https://k/s.jpg" },
+            { id: 8, rating: "q", jpeg_url: "https://k/jpeg/y.jpg" }]), 1)
+        compare(k.items.length, 1); compare(k.items[0].file, "konachan-7.jpg"); verify(!k.more)
+        const b = Wall.parsePage("bing", JSON.stringify({ images: [
+            { urlbase: "/th?id=OHR.CheshireDeer_ROW9157355390", title: "Deer" }] }), 1)
+        compare(b.items[0].url, "https://www.bing.com/th?id=OHR.CheshireDeer_ROW9157355390_UHD.jpg")
+        compare(b.items[0].file, "bing-CheshireDeer.jpg"); verify(b.more)
+        verify(!Wall.parsePage("bing", JSON.stringify({ images: [{ urlbase: "/x" }] }), 2).more)
+        const p = Wall.parsePage("picsum", JSON.stringify([
+            { id: "10", author: "Paul", width: 2500, height: 1667, download_url: "https://picsum.photos/id/10/2500/1667" }]), 1)
+        compare(p.items[0].file, "picsum-10.jpg"); compare(p.items[0].detail, "Paul · 2500x1667")
+    }
+
+    function test_ratio() {
+        compare(Wall.commonRatio(1920 / 1080), "16x9")
+        compare(Wall.commonRatio(2560 / 1080), "21x9")
+        compare(Wall.commonRatio(1.1), "")
+        compare(Wall.ratioLabel(1920, 1080), "16:9")
+        compare(Wall.ratioLabel(1000, 1100), "10:11")
+        verify(Wall.fitsRatio({ width: 3840, height: 2160 }, 16 / 9))
+        verify(!Wall.fitsRatio({ width: 3840, height: 1634 }, 16 / 9))
+        verify(Wall.fitsRatio({ width: 0, height: 0 }, 16 / 9))
+        verify(Wall.fitsRatio({ width: 10, height: 99 }, 0))
     }
 
     function test_cache_path_and_at_least() {
         compare(Wall.cachePath("/c/wall/", { file: "wallhaven-x.png" }), "/c/wall/wallhaven-x.png")
         compare(Wall.atLeast([{ width: 1920, height: 1080 }, { width: 2560, height: 1440 }]), "2560x1440")
         compare(Wall.atLeast([]), "")
+    }
+
+    function test_progress_parsing() {
+        compare(Wall.curlProgress("####      14.8%"), 0.148)
+        compare(Wall.curlProgress("## 3.5%\r#### 27.9%"), 0.279)
+        compare(Wall.curlProgress("#=#=#"), -1)
+        compare(Wall.wallfxProgress("@progress 0.42 tracing outline"), { value: 0.42, label: "tracing outline" })
+        compare(Wall.wallfxProgress("@progress 3/9"), null)
+        compare(Wall.wallfxProgress("Downloading model"), null)
     }
 }

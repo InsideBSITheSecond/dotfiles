@@ -47,6 +47,11 @@ MIN_SHAPE = 0.004                    # shapes smaller than this share are droppe
 EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 
 
+def progress(value: float, label: str) -> None:
+    """For the shell's progress bar: `@progress 0.42 label` on stderr."""
+    print(f"@progress {value:.3f} {label}", file=sys.stderr, flush=True)
+
+
 def cache_key(img: Path) -> str:
     st = img.stat()
     raw = f"{img.resolve()}|{st.st_size}|{int(st.st_mtime)}|v1"
@@ -74,7 +79,11 @@ def subject_mask(img_path: Path, size):
     from rembg import new_session, remove
 
     src = Image.open(img_path).convert("RGB")
-    alpha = remove(src, session=new_session(MODEL), only_mask=True)
+    progress(0.10, "loading the cut-out model")
+    session = new_session(MODEL)
+    progress(0.20, "cutting out the subject")
+    alpha = remove(src, session=session, only_mask=True)
+    progress(0.70, "tracing the outline")
     alpha = np.asarray(alpha.resize(size, Image.BILINEAR), np.float32) / 255.0
     mask = alpha > 0.5
 
@@ -127,6 +136,7 @@ def build_map(img_path: Path, out: Path) -> bool:
     if not line.any():
         return False
 
+    progress(0.80, "building the timing map")
     _, (iy, ix) = ndimage.distance_transform_edt(~line, return_indices=True)
     r = pen[iy, ix]
 
@@ -144,6 +154,7 @@ def build_map(img_path: Path, out: Path) -> bool:
 
     rgb = np.stack([r, g, b], axis=-1)
     rgb = np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    progress(0.95, "saving")
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp.png")
     Image.fromarray(rgb, "RGB").save(tmp, optimize=False, compress_level=1)
@@ -158,6 +169,7 @@ def map_for(img: Path) -> Path | None:
         return out
     if none.exists():
         return None
+    progress(0.02, "reading the image")
     if build_map(img, out):
         return out
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -173,14 +185,26 @@ def main(argv):
         print(found)
         return 0
     if len(argv) >= 3 and argv[1] == "warm":
+        files = []
         for d in argv[2:]:
             d = Path(d).expanduser()
-            if not d.is_dir():
-                continue
-            for f in sorted(d.rglob("*")):
-                if f.is_file() and f.suffix.lower() in EXTS:
-                    found = map_for(f)
-                    print(f"{f.name}: {found or 'no clear subject'}", flush=True)
+            if d.is_dir():
+                files += [f for f in sorted(d.rglob("*")) if f.is_file() and f.suffix.lower() in EXTS]
+        # Only the uncached ones count towards the bar; per-stage lines from
+        # map_for are dropped (they would make it jump back and forth).
+        def cached(f):
+            k = cache_key(f)
+            return (CACHE / f"{k}.png").exists() or (CACHE / f"{k}.none").exists()
+        todo = [f for f in files if not cached(f)]
+        global progress
+        stage = progress
+        progress = lambda *_: None
+        for i, f in enumerate(todo):
+            stage(i / len(todo), f"caching transitions {i + 1}/{len(todo)}: {f.name}")
+            found = map_for(f)
+            print(f"{f.name}: {found or 'no clear subject'}", flush=True)
+        if todo:
+            stage(1.0, f"cached {len(todo)} transitions")
         return 0
     print(__doc__, file=sys.stderr)
     return 2
