@@ -6,6 +6,7 @@ THEMES / FONTS:
 - missing pack font
 - nemo dark theme
 - keepass dark theme
+- rofi-emoji package
 
 PKGS:
 important:
