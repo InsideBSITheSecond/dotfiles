@@ -24,9 +24,13 @@ import "lib/wallpaper.js" as Wall
 //                             | online SOURCE QUERY | save
 // Keys: SUPER+W opens the picker, SUPER+SHIFT+W picks at random.
 //
-// Online: Tab in the picker cycles Local → wallhaven → Konachan (SFW, no
-// keys; `/` searches). `f` toggles keeping only images of the focused
-// screen's shape; ↑ opens a large preview with tags and details. A pick is
+// Online: Tab in the picker cycles Local → wallhaven → Konachan → GitHub
+// (SFW, no keys; `/` searches). GitHub is a few wallpaper repos (see
+// GITHUB_REPOS in lib/wallpaper.js), searched by folder and file name, their
+// file lists refreshed daily; thumbnails come resized from wsrv.nl, and their
+// sizes are unknown, so the shape filter lets them all through. `f` toggles
+// keeping only images of the focused screen's shape; ↑ opens a large preview
+// with tags and details. A pick is
 // downloaded to `cacheDir` only; it joins the folders only when saved (`s`,
 // or `ipc call … save`). Downloads and transition prep show a progress bar.
 //
@@ -115,9 +119,9 @@ Scope {
         searcher.src = root.sourceId
         searcher.q = root.query
         searcher.pageNo = root.page + 1
-        searcher.command = ["curl", "-sfL", "-A", "quickshell-wallpaper", "--max-time", "20",
-            Wall.sourceUrl(root.sourceId, root.query, root.page + 1,
-                           { atleast: Wall.atLeast(Quickshell.screens), ratio: root.fitScreen ? root.screenRatio : 0 })]
+        searcher.command = Wall.sourceCommand(root.sourceId, root.query, root.page + 1,
+            { atleast: Wall.atLeast(Quickshell.screens), ratio: root.fitScreen ? root.screenRatio : 0 },
+            root.cacheDir)
         root.status = "Searching " + root.sourceInfo.name + "…"
         searcher.running = true
     }
@@ -185,8 +189,8 @@ Scope {
         function set(path: string): void { root.set(path) }
         function random(): void { root.random() }
         function current(): string { return root.current }
-        // Open the picker on a source's results: wallhaven | konachan; an
-        // empty query gives the source's top or latest images.
+        // Open the picker on a source's results: wallhaven | konachan |
+        // github; an empty query gives the source's top or latest images.
         function online(source: string, query: string): void {
             root.setSource(source || "wallhaven")
             if (root.online) root.search(query)
@@ -211,7 +215,7 @@ Scope {
         stdout: StdioCollector {
             onStreamFinished: {
                 if (!searcher.current || !text) return   // stale, or curl failed: onExited says so
-                const r = Wall.parsePage(searcher.src, text, searcher.pageNo)
+                const r = Wall.parsePage(searcher.src, text, searcher.pageNo, searcher.q)
                 const have = {}
                 for (const i of root.found) have[i.id] = true
                 root.found = root.found.concat(r.items.filter(i => !have[i.id]))

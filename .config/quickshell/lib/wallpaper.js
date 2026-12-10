@@ -61,7 +61,18 @@ function pickOther(paths, current, rand) {
 const SOURCES = [
     { id: "wallhaven", name: "wallhaven", search: true },
     { id: "konachan", name: "Konachan", search: true },
+    { id: "github", name: "GitHub", search: true },
 ]
+
+// Wallpaper collections kept in git repos; `dir` limits one to the folder
+// that holds its wallpapers ("" = the whole repo).
+const GITHUB_REPOS = [
+    { repo: "dharmx/walls", dir: "" },
+    { repo: "xZepyx/WallBank", dir: "images" },
+    { repo: "D3Ext/aesthetic-wallpapers", dir: "images" },
+    { repo: "JaKooLit/Wallpaper-Bank", dir: "wallpapers" },
+]
+const GITHUB_TTL_MIN = 24 * 60   // how long a repo's file list is reused
 const PER_PAGE = 24
 
 function source(id) {
@@ -95,6 +106,32 @@ function sourceUrl(id, query, page, opts) {
     return ""
 }
 
+// The command that prints one page of a source. Most sources are one URL a
+// page; GitHub prints every repo's file list (fetched at most once a
+// GITHUB_TTL_MIN, kept under cacheDir/github) and is paged through here.
+// $GITHUB_TOKEN, if set, is sent to lift the API's 60 requests an hour.
+function sourceCommand(id, query, page, opts, cacheDir) {
+    if (id === "github")
+        return ["sh", "-c", GITHUB_SH, "sh", String(cacheDir).replace(/\/+$/, "") + "/github",
+                String(GITHUB_TTL_MIN)].concat(GITHUB_REPOS.map(r => r.repo))
+    return ["curl", "-sfL", "-A", "quickshell-wallpaper", "--max-time", "20",
+            sourceUrl(id, query, page, opts)]
+}
+
+// $1 cache dir, $2 TTL in minutes, then owner/repo...: prints each repo's
+// tree as "@@repo owner/repo" and its JSON. A failed refresh keeps the old
+// list; fails only if no repo has a list at all.
+const GITHUB_SH = `d=$1 ttl=$2; shift 2; mkdir -p "$d" || exit 1; ok=1
+for r; do
+  f="$d/$(printf %s "$r" | tr / _).json"
+  if [ -z "$(find "$f" -mmin -"$ttl" 2>/dev/null)" ]; then
+    curl -sfL -A quickshell-wallpaper --max-time 20 \${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} \\
+      "https://api.github.com/repos/$r/git/trees/HEAD?recursive=1" -o "$f.part" && mv "$f.part" "$f" || rm -f "$f.part"
+  fi
+  [ -s "$f" ] && { printf '@@repo %s\\n' "$r"; cat "$f"; printf '\\n'; ok=0; }
+done
+exit $ok`
+
 // The URL of one wallhaven image's details (its search results carry no tags).
 function detailsUrl(item) {
     const m = String(item && item.id).match(/^wallhaven-(.+)$/)
@@ -110,8 +147,10 @@ function parseDetails(text) {
 }
 
 // A response → { items, more }: `more` says whether a next page may exist.
-// Bad input → no items, no more.
-function parsePage(id, text, page) {
+// Bad input → no items, no more. `query` is only used by sources searched
+// here rather than by the site (GitHub).
+function parsePage(id, text, page, query) {
+    if (id === "github") return githubPage(text, page, query)
     let r
     try { r = JSON.parse(String(text)) } catch (e) { return { items: [], more: false } }
     const ext = u => { const m = String(u).match(/\.(jpe?g|png|webp|gif)(?:[?#]|$)/i); return m ? m[1].toLowerCase() : "jpg" }
@@ -149,6 +188,64 @@ function parsePage(id, text, page) {
         return { items: items, more: posts.length >= PER_PAGE }
     }
     return { items: [], more: false }
+}
+
+// ── GitHub ────────────────────────────────────────────────────
+
+// A `w` px wide copy of an image on the web, from the wsrv.nl resizing
+// proxy: repos only hold full-size files (often 5–40 MB).
+function resized(url, w) {
+    return "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=" + (w | 0) + "&output=jpg&q=82"
+}
+
+let ghMemo = { text: null, all: [] }
+
+// The output of GITHUB_SH → every image in it, the repos interleaved so a
+// page mixes them. Parsed once per output (every page re-reads the same).
+function githubItems(text) {
+    const t = String(text)
+    if (ghMemo.text === t) return ghMemo.all
+    const parts = t.split(/^@@repo (\S+)$/m)   // [junk, repo, json, repo, json, …]
+    const lists = []
+    for (let i = 1; i + 1 < parts.length; i += 2) {
+        const repo = parts[i]
+        const conf = GITHUB_REPOS.find(r => r.repo === repo) || { repo: repo, dir: "" }
+        let tree
+        try { tree = JSON.parse(parts[i + 1]).tree } catch (e) { continue }
+        const pre = conf.dir ? conf.dir.replace(/\/+$/, "") + "/" : ""
+        const name = repo.slice(repo.indexOf("/") + 1)
+        const enc = p => p.split("/").map(encodeURIComponent).join("/")
+        lists.push((tree || []).filter(f => f && f.type === "blob" && isImage(f.path)
+                                         && f.path.startsWith(pre) && !/(^|\/)\./.test(f.path))
+            .map(f => {
+                const rel = f.path.slice(pre.length)
+                const url = "https://raw.githubusercontent.com/" + repo + "/HEAD/" + enc(f.path)
+                return {
+                    id: "github-" + repo + "/" + f.path, url: url,
+                    thumb: resized(url, 640), preview: resized(url, 1920),
+                    width: 0, height: 0, detail: repo,
+                    file: "github-" + (name + "/" + rel).replace(/[^\w.-]+/g, "_"),
+                    meta: { page: "https://github.com/" + repo + "/blob/HEAD/" + enc(f.path),
+                            source: "", size: f.size | 0, tags: [name].concat(rel.split("/").slice(0, -1)) },
+                    // What a search looks through: repo, folders, file name.
+                    words: (repo + "/" + f.path).toLowerCase().replace(/[_\-./]+/g, " "),
+                }
+            }))
+    }
+    const all = []
+    for (let k = 0; lists.some(l => k < l.length); k++)
+        for (const l of lists) if (k < l.length) all.push(l[k])
+    ghMemo = { text: t, all: all }
+    return all
+}
+
+// One page of the GitHub source: the images whose repo, folders or file
+// name hold every word of `query`.
+function githubPage(text, page, query) {
+    const words = String(query || "").toLowerCase().replace(/[_\-./]+/g, " ").split(/\s+/).filter(Boolean)
+    const hits = githubItems(text).filter(i => words.every(w => i.words.includes(w)))
+    const start = (Math.max(1, page | 0) - 1) * PER_PAGE
+    return { items: hits.slice(start, start + PER_PAGE), more: start + PER_PAGE < hits.length }
 }
 
 // ── Aspect ratio ──────────────────────────────────────────────

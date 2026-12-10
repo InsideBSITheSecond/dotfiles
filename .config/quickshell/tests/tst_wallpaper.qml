@@ -62,7 +62,7 @@ TestCase {
                 "https://konachan.net/post.json?limit=24&page=2&tags=sky%20clouds%20rating%3As")
         compare(Wall.sourceUrl("nope", "", 1), "")
         verify(Wall.source("konachan").search)
-        compare(Wall.sources().map(s => s.id), ["wallhaven", "konachan"])
+        compare(Wall.sources().map(s => s.id), ["wallhaven", "konachan", "github"])
     }
 
     function test_details() {
@@ -96,6 +96,52 @@ TestCase {
         compare(k.items[0].meta.tags, ["clouds", "landscape", "sky"])
         compare(k.items[0].meta.size, 400)
         compare(k.items[0].meta.page, "https://konachan.net/post/show/7")
+    }
+
+    function test_parse_github() {
+        const tree = files => JSON.stringify({ tree: files.map(p => ({ path: p, type: "blob", size: 2048 }))
+                                                   .concat([{ path: "anime", type: "tree" }]) })
+        const out = "@@repo dharmx/walls\n" + tree(["anime/sky_girl.png", "nord/Road Trip.jpg", "README.md",
+                                                     ".github/banner.png"])
+                  + "\n@@repo xZepyx/WallBank\n" + tree(["images/lake.jpg", "preview.png"])
+                  + "\n@@repo nobody/broken\n{not json\n"
+        const all = Wall.parsePage("github", out, 1, "")
+        // Repos interleaved; README, dot-folders and files outside `dir` left out.
+        compare(all.items.map(i => i.id), ["github-dharmx/walls/anime/sky_girl.png",
+                                           "github-xZepyx/WallBank/images/lake.jpg",
+                                           "github-dharmx/walls/nord/Road Trip.jpg"])
+        verify(!all.more)
+        const road = all.items[2]
+        compare(road.url, "https://raw.githubusercontent.com/dharmx/walls/HEAD/nord/Road%20Trip.jpg")
+        compare(road.file, "github-walls_nord_Road_Trip.jpg")
+        compare(road.meta.tags, ["walls", "nord"])
+        compare(road.meta.size, 2048)
+        verify(road.thumb.startsWith("https://wsrv.nl/?url=https%3A%2F%2Fraw.githubusercontent.com%2F"))
+        compare(all.items[1].file, "github-WallBank_lake.jpg")   // the `dir` is not part of the name
+
+        compare(Wall.parsePage("github", out, 1, "Sky").items.length, 1)
+        compare(Wall.parsePage("github", out, 1, "road-trip nord").items.length, 1)
+        compare(Wall.parsePage("github", out, 1, "wallbank").items[0].id, "github-xZepyx/WallBank/images/lake.jpg")
+        compare(Wall.parsePage("github", out, 1, "mountain").items, [])
+        compare(Wall.parsePage("github", "", 1, "").items, [])
+    }
+
+    function test_github_pages() {
+        const files = []
+        for (let i = 0; i < 30; i++) files.push({ path: "w" + i + ".png", type: "blob" })
+        const out = "@@repo dharmx/walls\n" + JSON.stringify({ tree: files })
+        const p1 = Wall.parsePage("github", out, 1, ""), p2 = Wall.parsePage("github", out, 2, "")
+        compare(p1.items.length, 24); verify(p1.more)
+        compare(p2.items.length, 6); verify(!p2.more)
+    }
+
+    function test_source_command() {
+        const c = Wall.sourceCommand("wallhaven", "", 2, {}, "/c")
+        compare(c[0], "curl"); verify(c[c.length - 1].startsWith("https://wallhaven.cc/api/v1/search?"))
+        const g = Wall.sourceCommand("github", "x", 3, {}, "/c/online/")
+        compare(g.slice(0, 2), ["sh", "-c"])
+        compare(g.slice(3, 5), ["sh", "/c/online/github"])
+        verify(g.indexOf("dharmx/walls") > 0 && g.indexOf("JaKooLit/Wallpaper-Bank") > 0)
     }
 
     function test_ratio() {

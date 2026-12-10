@@ -152,7 +152,9 @@ PanelWindow {
                 Text {
                     visible: !search.text && !search.activeFocus
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: root.sourceId === "konachan" ? "/  tags, exact (landscape, sky…)" : "/  search (empty: top list)"
+                    text: root.sourceId === "konachan" ? "/  tags, exact (landscape, sky…)"
+                        : root.sourceId === "github" ? "/  folder or file name (anime, nord…)"
+                        : "/  search (empty: top list)"
                     color: Theme.subtext
                     font.family: Theme.font; font.pixelSize: Theme.fontSizeSmall
                 }
