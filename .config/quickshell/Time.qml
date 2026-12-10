@@ -9,7 +9,7 @@ Singleton {
   readonly property string time: {
     // The passed format string matches the default output of
     // the `date` command.
-    Qt.formatDateTime(clock.date, "ddd d MM yyyy hh:mm:ss t")
+    return Qt.formatDateTime(clock.date, "ddd d MM yyyy hh:mm:ss t")
   }
 
   SystemClock {
