@@ -29,7 +29,7 @@ premultiplies alpha textures, which would corrupt the numbers):
 
 Usage:
   wallfx.py map IMG    print the map's path; exit 1 if IMG has no clear subject
-  wallfx.py warm DIR   build the maps for every image in DIR
+  wallfx.py warm DIR   build the maps for every image under DIR
 
 The first run downloads the Python deps (uv) and the model (~200 MB).
 """
@@ -44,7 +44,7 @@ MAP_MAX = 1280
 SD_RANGE = 12.0
 MIN_COVER, MAX_COVER = 0.015, 0.80   # subject's share of the image
 MIN_SHAPE = 0.004                    # shapes smaller than this share are dropped
-EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 
 
 def cache_key(img: Path) -> str:
@@ -173,8 +173,8 @@ def main(argv):
         print(found)
         return 0
     if len(argv) == 3 and argv[1] == "warm":
-        for f in sorted(Path(argv[2]).expanduser().iterdir()):
-            if f.suffix.lower() in EXTS:
+        for f in sorted(Path(argv[2]).expanduser().rglob("*")):
+            if f.is_file() and f.suffix.lower() in EXTS:
                 found = map_for(f)
                 print(f"{f.name}: {found or 'no clear subject'}", flush=True)
         return 0

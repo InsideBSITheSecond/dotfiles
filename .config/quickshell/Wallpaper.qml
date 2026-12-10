@@ -1,5 +1,4 @@
 import QtQuick
-import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -14,25 +13,29 @@ import "lib/wallpaper.js" as Wall
 //      a new image takes ~8 s the first time, so warm the folder once);
 //   2. both images load; the overlay fades in at t = 0, where the shader
 //      renders exactly the old wallpaper, so the fade cannot be seen;
-//   3. awww switches underneath, instantly, while it is covered;
-//   4. the shader runs to t = 1, which is exactly the new wallpaper;
-//   5. the overlay fades out and drops its textures.
+//   3. the shader runs to t = 1, which is exactly the new wallpaper;
+//   4. awww switches underneath, instantly, while it is still covered (at
+//      the end rather than the start, so an animated GIF starts on the frame
+//      the overlay ends on);
+//   5. once awww has it, the overlay fades out and drops its textures.
 // If loading fails, awww changes on its own with a plain fade.
 //
 // IPC:  qs ipc call wallpaper toggle | set PATH | random | current
 // Keys: SUPER+W opens the picker, SUPER+SHIFT+W picks at random.
 //
-// Setup: awww-daemon runs from hypr/autostart; wallpapers live in
-// ~/Pictures/Wallpapers (or $WALLPAPER_DIR). Build every outline map once,
-// which also fetches the Python deps and the ~220 MB model:
+// Setup: awww-daemon runs from hypr/autostart. The picker lists the images
+// (and GIFs) under `folders`, subfolders included; $WALLPAPER_DIR replaces
+// them. Build every outline map once, which also fetches the Python deps and
+// the ~220 MB model:
 //   ~/.config/quickshell/scripts/wallfx.py warm ~/Pictures/Wallpapers
 // After editing shaders/wallfx.frag, recompile it (command in its header).
 Scope {
     id: root
 
     // ── Settings ──────────────────────────────────────────────
-    property string folder: Quickshell.env("WALLPAPER_DIR")
-                            || Quickshell.env("HOME") + "/Pictures/Wallpapers"
+    property list<string> folders: Quickshell.env("WALLPAPER_DIR")
+        ? [Quickshell.env("WALLPAPER_DIR")]
+        : [Quickshell.env("HOME") + "/Pictures/Wallpapers", Quickshell.env("HOME") + "/Videos/wallpapers"]
     property int outlineMs: 2400
     property int bloomMs: 1500
     property int fadeMs: 120
@@ -44,11 +47,7 @@ Scope {
     property string current: ""        // what awww shows
     property bool pickerOpen: false
     readonly property bool busy: d.phase !== "idle"
-    readonly property var paths: {
-        const out = []
-        for (let i = 0; i < files.count; i++) out.push(files.get(i, "filePath"))
-        return out
-    }
+    property var paths: []             // every wallpaper under `folders`
 
     function set(path) {
         if (!path) return
@@ -69,24 +68,25 @@ Scope {
 
     IpcHandler {
         target: "wallpaper"
-        function toggle(): void { root.pickerOpen = !root.pickerOpen }
+        function toggle(): void { if (!root.pickerOpen) scan.running = true; root.pickerOpen = !root.pickerOpen }
         function set(path: string): void { root.set(path) }
         function random(): void { root.random() }
         function current(): string { return root.current }
     }
 
-    FolderListModel {
-        id: files
-        folder: "file://" + root.folder
-        nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.PNG", "*.JPG", "*.JPEG"]
-        showDirs: false
-        sortField: FolderListModel.Name
+    // Rescanned whenever the picker opens.
+    Process {
+        id: scan
+        running: true
+        command: ["find", "-L"].concat(root.folders).concat(["-maxdepth", "3", "-type", "f"])
+        stdout: StdioCollector { onStreamFinished: root.paths = Wall.imagesIn(text) }
     }
 
     LazyLoader {
         active: root.pickerOpen
         WallpaperPicker {
-            model: files
+            paths: root.paths
+            folders: root.folders
             current: root.current
             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
                     ?? Quickshell.screens[0]
@@ -98,7 +98,7 @@ Scope {
     // ── One change ────────────────────────────────────────────
     QtObject {
         id: d
-        // idle → mapping → loading → fadein → run → fadeout → idle
+        // idle → mapping → loading → fadein → run → swap → fadeout → idle
         property string phase: "idle"
         property int gen: 0
         property string oldPath: ""
@@ -163,7 +163,6 @@ Scope {
         id: fadeIn; target: d; property: "fade"; from: 0; to: 1
         duration: root.fadeMs; easing.type: Easing.OutQuad
         onFinished: {
-            Quickshell.execDetached(["awww", "img", d.newPath, "--transition-type", "none"])
             d.phase = "run"
             run.duration = d.outline ? root.outlineMs : root.bloomMs
             run.restart()
@@ -172,12 +171,23 @@ Scope {
     // t is time, so linear: the shader eases each stretch itself.
     NumberAnimation {
         id: run; target: d; property: "t"; from: 0; to: 1; easing.type: Easing.Linear
-        onFinished: { d.phase = "fadeout"; fadeOut.restart() }
+        onFinished: {
+            d.phase = "swap"
+            swapper.command = ["awww", "img", d.newPath, "--transition-type", "none"]
+            swapper.running = true
+            swapTimeout.restart()
+        }
     }
+    // awww img returns once the daemon has the image (a GIF is decoded first).
+    Process {
+        id: swapper
+        onExited: if (d.phase === "swap") { swapTimeout.stop(); d.phase = "fadeout"; fadeOut.restart() }
+    }
+    Timer { id: swapTimeout; interval: 15000; onTriggered: if (d.phase === "swap") { d.phase = "fadeout"; fadeOut.restart() } }
     // A short wait first, so awww has surely presented the new image.
     SequentialAnimation {
         id: fadeOut
-        PauseAnimation { duration: 150 }
+        PauseAnimation { duration: 100 }
         NumberAnimation { target: d; property: "fade"; to: 0; duration: root.fadeMs }
         ScriptAction { script: d.finish() }
     }

@@ -8,6 +8,13 @@ TestCase {
     function test_is_image() {
         verify(Wall.isImage("a.png")); verify(Wall.isImage("B.JPG")); verify(Wall.isImage("c.jpeg"))
         verify(Wall.isImage("d.webp")); verify(!Wall.isImage("notes.txt")); verify(!Wall.isImage("png"))
+        verify(Wall.isImage("girl.1920x1080.mp4.gif")); verify(!Wall.isImage("raws/girl.1920x1080.mp4"))
+    }
+
+    function test_images_in_find_output() {
+        const out = "/w/b.png\n/w/raws/clip.mp4\n/v/A.gif\n\n/w/sub/c.jpg\n/w/b.png\n"
+        compare(Wall.imagesIn(out), ["/v/A.gif", "/w/b.png", "/w/sub/c.jpg"])
+        compare(Wall.imagesIn(""), [])
     }
 
     function test_cover_crop_wider_image_is_cropped_left_and_right() {

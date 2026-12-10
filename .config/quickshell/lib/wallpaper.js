@@ -2,10 +2,19 @@
 
 // Pure helpers for Wallpaper.qml.
 
-const IMAGE_EXT = /\.(png|jpe?g|webp|bmp)$/i
+const IMAGE_EXT = /\.(png|jpe?g|webp|bmp|gif)$/i
 
 function isImage(name) {
     return IMAGE_EXT.test(String(name))
+}
+
+// `find` output → the image paths in it, sorted by file name.
+function imagesIn(findText) {
+    const name = p => p.slice(p.lastIndexOf("/") + 1).toLowerCase()
+    const seen = {}
+    return String(findText).split("\n").map(l => l.trim())
+        .filter(p => p && isImage(p) && !seen[p] && (seen[p] = true))
+        .sort((a, b) => name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0)
 }
 
 // The part of an iw x ih image that covers a sw x sh screen, centred: what

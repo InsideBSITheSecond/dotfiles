@@ -7,7 +7,8 @@ import Quickshell.Wayland
 PanelWindow {
     id: root
 
-    required property var model       // FolderListModel of the wallpaper folder
+    property var paths: []            // wallpaper paths, in display order
+    property list<string> folders: [] // where they come from (for the empty message)
     property string current: ""
     signal chosen(string path)
     signal dismissed()
@@ -40,16 +41,18 @@ PanelWindow {
             spacing: 10
             clip: true
             focus: true
-            model: root.model
+            model: root.paths
             highlightMoveDuration: Theme.animMs
             preferredHighlightBegin: width / 2 - root.thumbW / 2
             preferredHighlightEnd: width / 2 + root.thumbW / 2
             highlightRangeMode: ListView.ApplyRange
-            Component.onCompleted: {
-                for (let i = 0; i < count; i++)
-                    if (root.model.get(i, "filePath") === root.current) { currentIndex = i; break }
-                positionViewAtIndex(currentIndex, ListView.Center)
+            // The list may arrive after the window (the folders are rescanned).
+            function showCurrent() {
+                const i = root.paths.indexOf(root.current)
+                if (i >= 0) { currentIndex = i; positionViewAtIndex(i, ListView.Center) }
             }
+            Component.onCompleted: showCurrent()
+            onCountChanged: showCurrent()
 
             Keys.onPressed: e => {
                 if (e.key === Qt.Key_Escape) root.dismissed()
@@ -60,13 +63,14 @@ PanelWindow {
                 else return
                 e.accepted = true
             }
-            function apply(i) { if (i >= 0 && i < count) root.chosen(root.model.get(i, "filePath")) }
+            function apply(i) { if (i >= 0 && i < count) root.chosen(root.paths[i]) }
 
             delegate: Item {
                 id: cell
                 required property int index
-                required property string filePath
-                required property string fileName
+                required property string modelData
+                readonly property string filePath: modelData
+                readonly property string fileName: modelData.slice(modelData.lastIndexOf("/") + 1)
                 readonly property bool selected: ListView.isCurrentItem
                 width: root.thumbW
                 height: root.thumbH
@@ -116,7 +120,7 @@ PanelWindow {
             id: label
             anchors { bottom: parent.bottom; bottomMargin: 10; horizontalCenter: parent.horizontalCenter }
             text: list.count === 0
-                  ? "No images in " + root.model.folder.toString().replace("file://", "")
+                  ? "No images in " + root.folders.join(" or ")
                   : (list.currentItem ? list.currentItem.fileName : "")
             color: Theme.subtext
             font.family: Theme.font
